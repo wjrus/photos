@@ -87,12 +87,15 @@ jobs:
 
       - name: Check Photos proxy configuration
         if: matrix.image == 'rails'
+        env:
+          PHOTOS_STORAGE_PATH: /tmp/photos-ci-storage
         run: |
+          nginx_image=$(docker compose config --no-env-resolution --format json app_proxy | jq -er '.services.app_proxy.image')
           printf 'upstream photos_app { server 127.0.0.1:3000; }\n' > /tmp/photos-ci-upstream.conf
           docker run --rm \
             --mount type=bind,source="$PWD/config/nginx/photos.conf",target=/etc/nginx/conf.d/default.conf,readonly \
             --mount type=bind,source=/tmp/photos-ci-upstream.conf,target=/etc/nginx/active_upstream.conf,readonly \
-            nginx:1.30.7-alpine nginx -t
+            "$nginx_image" nginx -t
 
       - name: Check CPU analysis runtime without downloading model weights
         if: matrix.image == 'analysis'
