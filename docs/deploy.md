@@ -116,6 +116,14 @@ to prevent concurrent deploys from the same checkout. Database migrations run
 before the switch, so they must allow both application versions to run during
 the cutover and rollback.
 
+The web and analysis containers use Docker's init process to reap orphaned
+children. Docker probes them every five seconds until a check passes or the
+four-minute startup period ends, then every two minutes. Three consecutive
+failures outside the startup grace period mark the container unhealthy. The
+deploy still verifies the new web backend through nginx before stopping the
+previous backend. The startup probe interval requires Docker Engine 25 or later
+and Docker Compose 2.20.2 or later.
+
 Check status:
 
 ```sh

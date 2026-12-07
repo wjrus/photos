@@ -2,6 +2,7 @@ x-web-service: &web
   build: .
   image: photos:production
   restart: unless-stopped
+  init: true
   env_file:
     - .env.production
   environment: &web-environment
@@ -18,11 +19,12 @@ x-web-service: &web
     redis:
       condition: service_healthy
   healthcheck:
-    test: ["CMD-SHELL", "curl -fsS -H \"Host: $${PHOTOS_HOST:-photos.example.com}\" http://127.0.0.1/up >/dev/null"]
-    interval: 30s
-    timeout: 3s
-    start_period: 20s
-    retries: 12
+    test: ["CMD-SHELL", "exec curl -fsS --max-time 3 -H \"Host: $${PHOTOS_HOST:-photos.example.com}\" http://127.0.0.1/up >/dev/null"]
+    interval: 2m
+    timeout: 5s
+    start_period: 4m
+    start_interval: 5s
+    retries: 3
   volumes:
     - ${PHOTOS_STORAGE_PATH:?Set PHOTOS_STORAGE_PATH to the production Active Storage path before running docker compose. Use ./scripts/deploy or export PHOTOS_STORAGE_PATH=/mnt/photos/app_storage.}:/rails/storage
     - ${PHOTOS_IMPORT_PATH:-/mnt/photos/imports}:/rails/imports:ro
@@ -130,13 +132,24 @@ services:
     build: ./services/analysis_local
     image: photos-analysis-local:latest
     restart: unless-stopped
+    init: true
     profiles: ["analysis"]
     healthcheck:
-      test: ["CMD-SHELL", "python - <<'PY'\nimport json, urllib.request\nwith urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3) as response:\n    raise SystemExit(0 if json.load(response).get('status') == 'ok' else 1)\nPY"]
-      interval: 30s
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import json
+          from urllib.request import urlopen
+
+          with urlopen("http://127.0.0.1:8000/health", timeout=3) as response:
+              raise SystemExit(0 if json.load(response).get("status") == "ok" else 1)
+      interval: 2m
       timeout: 5s
-      start_period: 20s
-      retries: 12
+      start_period: 4m
+      start_interval: 5s
+      retries: 3
     environment:
       MODEL_CACHE_DIR: /models
       ANALYSIS_INDEX_DIR: /analysis
