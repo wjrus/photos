@@ -46,12 +46,35 @@ function hasDimensions(photo) {
 }
 
 function portraitFrames(portraits) {
+  if (portraits.length < 2) return portraits.map(photo => [photo])
+
+  const screenRatio = window.innerWidth > 0 && window.innerHeight > 0 ? window.innerWidth / window.innerHeight : 16 / 9
+  const cost = Array(portraits.length + 1).fill(Infinity)
+  const groupSizes = []
+  cost[portraits.length] = 0
+  // Work backwards so a good fit now never strands one portrait later.
+  for (let start = portraits.length - 2; start >= 0; start--) {
+    for (const size of [3, 2]) {
+      const end = start + size
+      if (!Number.isFinite(cost[end])) continue
+      const tileRatio = screenRatio / size
+      let crop = cost[end]
+      for (let i = start; i < end; i++) {
+        const ratio = portraits[i].width / portraits[i].height
+        // With object-fit: cover, this is the fraction of the image cropped out.
+        crop += 1 - Math.min(ratio / tileRatio, tileRatio / ratio)
+      }
+      // Prefer a trio first when two arrangements crop the same amount.
+      if (crop < cost[start] - 1e-9) {
+        cost[start] = crop
+        groupSizes[start] = size
+      }
+    }
+  }
+
   const frames = []
-  for (let i = 0; i < portraits.length;) {
-    // Four remaining portraits fill two pairs. Every other batch can take three.
-    const size = portraits.length - i === 4 ? 2 : 3
-    frames.push(portraits.slice(i, i + size))
-    i += size
+  for (let start = 0; start < portraits.length; start += groupSizes[start]) {
+    frames.push(portraits.slice(start, start + groupSizes[start]))
   }
   return frames
 }
@@ -71,8 +94,8 @@ class FrameSequence {
   }
 
   async at(position, images) {
-    // Sources with missing metadata are classified as they play. Keeping two
-    // portraits in reserve lets us emit trios without stranding a final singleton.
+    // Six decoded portraits let us compare three pairs with two trios
+    // without loading an entire source just to classify its first frame.
     while (this.frames.length <= position && this.cursor < this.items.length) {
       const photo = this.items[this.cursor]
       if (!hasDimensions(photo)) {
@@ -86,7 +109,10 @@ class FrameSequence {
       this.cursor++
       if (isPortrait(photo)) {
         this.portraits.push(photo)
-        if (this.portraits.length === 5) this.frames.push(this.portraits.splice(0, 3))
+        if (this.portraits.length === 6) {
+          const [first] = portraitFrames(this.portraits)
+          this.frames.push(this.portraits.splice(0, first.length))
+        }
       } else {
         this.frames.push([photo])
       }
@@ -182,9 +208,16 @@ function display(photos, images) {
   const previous = stage.querySelector(".kiosk-current")
   const frame = document.createElement("div")
   frame.className = "kiosk-frame"
-  frame.classList.toggle("kiosk-landscape", photos.length === 1 && !isPortrait(photos[0]))
   for (const photo of photos) {
-    frame.append(images.get(photo))
+    const tile = document.createElement("div")
+    tile.className = "kiosk-tile"
+    // A centered 6% zoom adds 3% on each edge, leaving room for this 2% pan.
+    const heading = Math.random() * 2 * Math.PI
+    tile.style.setProperty("--kiosk-pan-x", `${(2 * Math.cos(heading)).toFixed(3)}%`)
+    tile.style.setProperty("--kiosk-pan-y", `${(2 * Math.sin(heading)).toFixed(3)}%`)
+    tile.style.setProperty("--kiosk-zoom-direction", Math.random() < 0.5 ? "alternate" : "alternate-reverse")
+    tile.append(images.get(photo))
+    frame.append(tile)
     images.delete(photo)
   }
   stage.append(frame)

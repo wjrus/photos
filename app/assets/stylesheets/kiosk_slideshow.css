@@ -19,26 +19,36 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: clamp(4px, 0.5vw, 12px);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   opacity: 0;
   transition: opacity 800ms ease-in-out;
 }
 
-.kiosk-frame img {
-  width: 100%;
-  height: 100%;
+.kiosk-tile {
   min-width: 0;
   min-height: 0;
-  object-fit: contain;
+  overflow: hidden;
 }
 
-.kiosk-frame.kiosk-current {
+.kiosk-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* The outgoing image stays opaque underneath the incoming fade. */
+.kiosk-frame:only-child,
+.kiosk-frame.kiosk-current,
+.kiosk-frame[aria-hidden="true"] {
   opacity: 1;
 }
 
-.kiosk-motion .kiosk-landscape img {
-  animation: kiosk-pan var(--slide-duration, 10s) linear both;
+.kiosk-motion .kiosk-tile img {
+  animation: kiosk-pan var(--slide-duration, 10s) ease-in-out infinite var(--kiosk-zoom-direction, alternate) both;
+  transform-origin: center;
 }
 
 .kiosk-paused .kiosk-stage img {
@@ -46,8 +56,8 @@
 }
 
 @keyframes kiosk-pan {
-  from { transform: scale(1) translate(0, 0); }
-  to { transform: scale(1.06) translate(-0.6%, 0.4%); }
+  from { transform: translate(0%, 0%) scale(1); }
+  to { transform: translate(var(--kiosk-pan-x, 0%), var(--kiosk-pan-y, 0%)) scale(1.06); }
 }
 
 .kiosk-status,
@@ -113,7 +123,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .kiosk-frame,
-  .kiosk-motion .kiosk-landscape img,
+  .kiosk-motion .kiosk-tile img,
   .kiosk-controls {
     animation: none;
     transition: none;
