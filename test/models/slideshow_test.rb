@@ -111,7 +111,69 @@ class SlideshowTest < ActiveSupport::TestCase
     assert_not @owner.slideshows.new(name: "Retired place", location_id: precise_id).valid?
   end
 
+  test "excluding people requires a completed caption and a clear result from the latest completed run" do
+    landscape = photo
+    analysis(landscape, caption: "A humanmade dam near Manchester.", normalized: { people_present: false })
+    legacy = photo
+    analysis(legacy, caption: "A red barn photographed in portrait orientation.", normalized: { readable_text: [ "People's Market" ] })
+    detected = photo
+    analysis(detected, caption: "A road.")
+    analysis(detected, caption: "A road.", normalized: { people_present: true })
+    contradictory = photo
+    analysis(contradictory, caption: "A woman by the road.", normalized: { people_present: false })
+    legacy_people = photo
+    analysis(legacy_people, caption: "Two visitors near a pond.")
+    malformed = photo
+    analysis(malformed, caption: "Autumn trees.", normalized: { people_present: "false" })
+    unknown = photo
+    analysis(unknown, caption: "Autumn trees.", normalized: { people_present: nil })
+    recovered = photo
+    analysis(recovered, caption: "Autumn trees.", normalized: { recovered_from_invalid_json: true })
+    incomplete = photo
+    analysis(incomplete, caption: "\n\t  ")
+    failed = photo
+    analysis(failed, caption: "An empty field.", status: "failed")
+    unexamined = photo
+    unexamined.update!(description: "A pine forest.")
+    all_photos = [ landscape, legacy, detected, contradictory, legacy_people, malformed, unknown, recovered, incomplete, failed, unexamined ]
+    @album.photos << all_photos
+
+    assert_not @slideshow.exclude_people?
+    assert_equal all_photos.map(&:id).sort, @slideshow.photos.ids.sort
+    @slideshow.update!(exclude_people: true)
+    assert_equal [ landscape.id, legacy.id ].sort, @slideshow.photos.ids.sort
+  end
+
+  test "location remains a valid source while people exclusions respond to saved tags and detections" do
+    picture = photo
+    picture.create_metadata!(latitude: 1.25, longitude: 2.5)
+    location_id = PhotoLocationArea.id_for_coordinates(1.25, 2.5)
+    slideshow = @owner.slideshows.create!(name: "Empty streets", location_id: location_id, exclude_people: true)
+    assert_empty slideshow.photos
+
+    run = analysis(picture, caption: "A street.")
+    assert_equal [ picture.id ], slideshow.photos.ids
+    tag = picture.photo_people_tags.create!(user: users(:two), tagged_by: @owner)
+    assert_empty slideshow.photos
+    tag.destroy!
+
+    visual = picture.analysis_tags.create!(photo_analysis_run: run, provider: "openrouter", category: "visual", name: "two_people_nearby", raw: { source: "vision" })
+    assert_empty slideshow.photos
+    visual.update!(category: "text")
+    assert_equal [ picture.id ], slideshow.photos.ids
+
+    picture.analysis_objects.create!(photo_analysis_run: run, provider: "openrouter", name: "person", raw: { source: "vision" })
+    assert_empty slideshow.photos
+    slideshow.update!(exclude_people: false)
+    assert_equal [ picture.id ], slideshow.photos.ids
+  end
+
   private
+
+  def analysis(picture, caption:, normalized: {}, status: "complete")
+    picture.analysis_runs.create!(provider: "openrouter", status: status, model: "test-vision", summary: caption,
+      raw: { normalized: normalized })
+  end
 
   def photo(owner: @owner)
     @blob ||= File.open(Rails.root.join("public/icon.png")) do |file|

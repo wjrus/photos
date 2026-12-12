@@ -30,7 +30,7 @@ class RepositorySlideshowsController < ApplicationController
   end
 
   def slideshow_params
-    attributes = params.expect(slideshow: %i[name source interval_seconds shuffle ken_burns])
+    attributes = params.expect(slideshow: %i[name source interval_seconds shuffle ken_burns exclude_people])
     if attributes.key?(:source)
       kind, id = attributes.delete(:source).to_s.split(":", 2)
       attributes[:photo_album_id] = (id if kind == "album" && id&.match?(/\A[1-9]\d{0,18}\z/))

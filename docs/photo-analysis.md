@@ -93,8 +93,11 @@ boxes, and searchable tags.
 
 ## OpenRouter Qwen Vision
 
-Qwen creates an accurate one- or two-sentence caption, up to 12 visual search
-tags, and up to 8 representative readable-text snippets. It does not attempt a
+Qwen creates a one- or two-sentence caption, up to 12 visual search
+tags, and up to 8 representative readable-text snippets. It also reports
+whether a person is visible, including partial figures and people in the
+background. The slideshow's **Exclude people** option uses this result.
+Changing a slideshow setting never queues a vision job. Qwen does not attempt a
 full transcription of text-heavy documents, screens, signs, or menus. The
 current default is:
 

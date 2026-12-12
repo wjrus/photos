@@ -3,6 +3,8 @@ require "digest"
 class PhotoAnalysisOpenrouterJob < ApplicationJob
   queue_as :vision
 
+  # Backfill uses this version to decide which photos still need a paid caption.
+  # Existing captions remain usable when additive fields like people_present are introduced.
   PROMPT_VERSION = "caption-v1".freeze
   ACTIVE_RUN_WINDOW = 15.minutes
   MAX_RETRY_ATTEMPTS = 5
@@ -263,6 +265,8 @@ class PhotoAnalysisOpenrouterJob < ApplicationJob
 
   def persist_result(photo, run, response)
     input_context = run.raw.fetch("input_context", {})
+    # Keep indeterminate results distinct from historical captions that predate this field.
+    people_present = response["people_present"].presence_in([ true, false ]) unless response["recovered_from_invalid_json"]
     previous_generated_caption = photo.analysis_runs
       .where(provider: "openrouter", status: "complete")
       .where.not(id: run.id)
@@ -285,7 +289,7 @@ class PhotoAnalysisOpenrouterJob < ApplicationJob
             "readable_text",
             "provider",
             "recovered_from_invalid_json"
-          ),
+          ).merge("people_present" => people_present),
           "input_context" => input_context,
           "privacy" => { "zdr" => true, "data_collection" => "deny" }
         )

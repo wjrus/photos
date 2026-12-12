@@ -31,9 +31,30 @@ class PhotoAnalysisOpenrouterJobTest < ActiveJob::TestCase
     assert_equal [ "dog" ], photo.analysis_tags.where(provider: "openrouter").pluck(:name)
     assert_equal "display", run.source_variant
     assert_equal 64, run.source_checksum_sha256.length
+    assert_nil run.raw.fetch("normalized").fetch("people_present")
 
     photo.update!(description: "My own caption.")
     assert_equal "My own caption.", photo.reload.description
+  end
+
+  test "saves only explicit people presence decisions from an intact result" do
+    photo = attached_photo
+    [ true, false, "false", nil ].each_with_index do |value, index|
+      client = FakeVisionClient.new(response.merge("request_id" => "people-result-#{index}", "people_present" => value))
+      perform_with_client(photo, client, force: true)
+      actual = photo.analysis_runs.latest_first.first.raw.fetch("normalized").fetch("people_present")
+      if [ true, false ].include?(value)
+        assert_equal value, actual
+      else
+        assert_nil actual
+      end
+    end
+
+    recovered = response.merge("people_present" => false, "recovered_from_invalid_json" => true)
+    perform_with_client(photo, FakeVisionClient.new(recovered), force: true)
+    run = photo.analysis_runs.latest_first.first
+    assert_equal "complete", run.status
+    assert_nil run.raw.fetch("normalized").fetch("people_present")
   end
 
   test "does not overwrite a handwritten caption" do
@@ -84,6 +105,9 @@ class PhotoAnalysisOpenrouterJobTest < ActiveJob::TestCase
     client = FakeVisionClient.new(response)
 
     perform_with_client(photo, client)
+    run = photo.analysis_runs.sole
+    run.raw.fetch("normalized").delete("people_present")
+    run.save!
     assert_no_difference "PhotoAnalysisRun.count" do
       perform_with_client(photo, client)
     end

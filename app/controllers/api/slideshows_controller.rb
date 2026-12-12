@@ -29,6 +29,7 @@ module Api
         interval_seconds: @slideshow.interval_seconds,
         shuffle: @slideshow.shuffle,
         ken_burns: @slideshow.ken_burns,
+        exclude_people: @slideshow.exclude_people,
         slides: slides,
         next_cursor: (slides.last.fetch(:id) if rows.size > PAGE_SIZE)
       }

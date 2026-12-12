@@ -14,6 +14,14 @@ class Photo < ApplicationRecord
     .webp
   ].freeze
   STREAM_PAGE_SIZE = 60
+  # Delimiters include underscores in saved visual tags, such as "two_people".
+  PEOPLE_WORDS = %w[
+    people persons? humans? crowds? crowded man men wom[ae]n boys? girls? child children
+    kids? bab(y|ies) adults? famil(y|ies) pedestrians? hikers? cyclists? tourists?
+    spectators? passengers? skiers? swimmers? surfers? players? workers? runners?
+    couples? someone visitors? friends? teenagers? brides? grooms? selfies?
+  ].freeze
+  PEOPLE_PATTERN = "(^|[^[:alnum:]])(#{PEOPLE_WORDS.join('|')})($|[^[:alnum:]])".freeze
   STREAM_SORT_EXPRESSIONS = [
     "CASE WHEN photos.captured_at IS NULL THEN 0 ELSE 1 END",
     "COALESCE(photos.captured_at, TIMESTAMP '0001-01-01')",
@@ -90,6 +98,32 @@ class Photo < ApplicationRecord
   scope :still_images, -> {
     where("photos.content_type LIKE :image_type OR LOWER(photos.original_filename) ~ :extensions",
       image_type: "image/%", extensions: "(#{STILL_IMAGE_EXTENSIONS.map { |extension| Regexp.escape(extension) }.join('|')})$")
+  }
+  scope :without_detected_people, -> {
+    # LIMIT applies before checking the result. An older clear caption must
+    # never override a newer completed analysis that detected someone.
+    joins(<<~SQL.squish)
+      JOIN LATERAL (
+        SELECT summary, raw -> 'normalized' AS result
+        FROM photo_analysis_runs
+        WHERE photo_analysis_runs.photo_id = photos.id AND provider = 'openrouter' AND status = 'complete'
+        ORDER BY created_at DESC, id DESC LIMIT 1
+      ) AS slideshow_vision ON TRUE
+    SQL
+      .where.missing(:photo_people_tags)
+      .where(<<~SQL.squish, nonblank: "[^[:space:]]", people: PEOPLE_PATTERN)
+        slideshow_vision.summary ~ :nonblank AND slideshow_vision.summary !~* :people
+        AND (slideshow_vision.result -> 'recovered_from_invalid_json') IS DISTINCT FROM 'true'::jsonb
+        AND COALESCE(slideshow_vision.result -> 'people_present', 'false'::jsonb) = 'false'::jsonb
+        AND NOT EXISTS (
+          SELECT 1 FROM photo_analysis_objects
+          WHERE photo_analysis_objects.photo_id = photos.id AND name ~* :people
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM photo_analysis_tags
+          WHERE photo_analysis_tags.photo_id = photos.id AND category = 'visual' AND name ~* :people
+        )
+      SQL
   }
   scope :archived, -> { where(restricted: false).where.not(archived_at: nil) }
   scope :not_archived, -> { where(archived_at: nil) }

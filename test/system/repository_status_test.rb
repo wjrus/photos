@@ -32,8 +32,11 @@ class RepositoryStatusTest < ApplicationSystemTestCase
     click_link "Slideshows"
     fill_in "Slideshow name", with: "Hall display"
     select "Sample landscapes", from: "Photo source"
+    assert_unchecked_field "Exclude people"
+    check "Exclude people"
     click_button "Create slideshow"
     assert_selector "article h3", text: "Hall display"
+    assert_selector "article", text: "Exclude people"
     assert_no_horizontal_overflow
     browser = page.driver.browser
     browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
@@ -47,8 +50,10 @@ class RepositoryStatusTest < ApplicationSystemTestCase
     click_link "Edit"
     assert_field "Photo source", with: "album:#{@owner.photo_albums.sole.id}"
     fill_in "Seconds per slide", with: 18
+    uncheck "Exclude people"
     click_button "Save changes"
     assert_selector "article", text: "18s per slide"
+    assert_no_selector "article", text: "Exclude people"
     accept_confirm { click_button "Revoke access" }
     assert_selector "article", text: "Revoked"
     assert_no_link "Open player"

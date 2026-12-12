@@ -30,8 +30,11 @@ class OpenrouterVisionClientTest < ActiveSupport::TestCase
     assert_equal OpenrouterVisionClient::MAX_TAG_LENGTH, schema.dig(:tags, :items, :maxLength)
     assert_equal OpenrouterVisionClient::MAX_READABLE_TEXT_ITEMS, schema.dig(:readable_text, :maxItems)
     assert_equal OpenrouterVisionClient::MAX_READABLE_TEXT_LENGTH, schema.dig(:readable_text, :items, :maxLength)
+    assert_equal "boolean", schema.dig(:people_present, :type)
+    assert_includes payload.dig(:response_format, :json_schema, :schema, :required), "people_present"
     assert_equal OpenrouterVisionClient::DEFAULT_MAX_TOKENS, payload.fetch(:max_tokens)
     prompt = payload.dig(:messages, 0, :content, 0, :text)
+    assert_includes prompt, "including a partial figure or someone in the background"
     assert_includes prompt, "Never state what the image does not contain"
     assert_includes prompt, "omit categories that do not apply"
     assert_includes prompt, "Do not transcribe"
@@ -69,7 +72,7 @@ class OpenrouterVisionClientTest < ActiveSupport::TestCase
 
   test "recovers a complete caption from malformed trailing JSON when explicitly allowed" do
     content = <<~JSON.strip
-      {"caption":"A hand holds an open cocktail menu.","tags":["menu"],"readable_text":["Champagne" "Cocktails"]}
+      {"caption":"A hand holds an open cocktail menu.","people_present":false,"tags":["menu"],"readable_text":["Champagne" "Cocktails"]}
     JSON
     result = OpenrouterVisionClient.new(api_key: "secret").send(
       :parse_content,
@@ -81,6 +84,7 @@ class OpenrouterVisionClientTest < ActiveSupport::TestCase
     assert_empty result.fetch("tags")
     assert_empty result.fetch("readable_text")
     assert_equal true, result.fetch("_recovered_from_invalid_json")
+    assert_not result.key?("people_present")
   end
 
   test "does not recover an incomplete caption string" do
@@ -155,8 +159,24 @@ class OpenrouterVisionClientTest < ActiveSupport::TestCase
     assert_equal %w[dog window], result.fetch("tags")
     assert_equal [ "OPEN" ], result.fetch("readable_text")
     assert_equal false, result.fetch("recovered_from_invalid_json")
+    assert_nil result.fetch("people_present")
     assert_equal 2_500, result.fetch("input_tokens")
     assert_equal 0.000386, result.fetch("cost")
+  end
+
+  test "accepts explicit JSON booleans for people presence and preserves unknown values" do
+    client = OpenrouterVisionClient.new(api_key: "synthetic-key")
+    [ true, false, "false", 0, nil ].each do |value|
+      content = JSON.generate(caption: "A test scene.", people_present: value)
+      response = SuccessfulResponse.new(JSON.generate(choices: [ { message: { content: content } } ]))
+      client.define_singleton_method(:perform_request) { |_payload| response }
+      actual = client.analyze(image_bytes: "jpeg").fetch("people_present")
+      if [ true, false ].include?(value)
+        assert_equal value, actual
+      else
+        assert_nil actual
+      end
+    end
   end
 
   SuccessfulResponse = Struct.new(:body) do

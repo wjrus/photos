@@ -92,6 +92,20 @@ class KioskSlideshowTest < ApplicationSystemTestCase
     assert_frame 2
   end
 
+  test "enabling the people filter replaces an already displayed photo" do
+    add_photo(:landscape)
+    landscape = add_photo(:landscape)
+    landscape.analysis_runs.create!(provider: "openrouter", model: "test-vision", status: "complete",
+      summary: "A view of the coast.", raw: { normalized: { people_present: false } })
+    visit kiosk_slideshow_path(@slideshow, anchor: @slideshow.key)
+    assert_selector ".kiosk-current img[alt='Photo 1 of 2']"
+    click_button "Pause"
+    @slideshow.update!(exclude_people: true)
+    page.execute_script("document.dispatchEvent(new Event('visibilitychange'))")
+    assert_selector ".kiosk-current img[alt='Photo 1 of 1']"
+    assert_button "Play"
+  end
+
   private
 
   def add_photo(shape)

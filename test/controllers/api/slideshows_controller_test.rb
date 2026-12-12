@@ -14,7 +14,7 @@ class Api::SlideshowsControllerTest < ActionDispatch::IntegrationTest
     get slideshow_manifest_path(@slideshow), headers: @headers
     assert_response :success
     assert_equal(
-      { "name" => "Kitchen screen", "interval_seconds" => 10, "shuffle" => true, "ken_burns" => true,
+      { "name" => "Kitchen screen", "interval_seconds" => 10, "shuffle" => true, "ken_burns" => true, "exclude_people" => false,
         "slides" => [ { "id" => photo.id, "width" => nil, "height" => nil, "image_url" => slideshow_image_path(@slideshow, photo) } ],
         "next_cursor" => nil },
       response.parsed_body
@@ -52,6 +52,35 @@ class Api::SlideshowsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     image = Vips::Image.new_from_buffer(response.body.b, "")
     assert_equal [ 1920, 1080 ], [ image.width, image.height ]
+  end
+
+  test "the people filter applies to manifest, image and paused-screen access checks" do
+    landscape = attached_photo
+    unchecked = attached_photo
+    @album.photos << [ landscape, unchecked ]
+    landscape.analysis_runs.create!(provider: "openrouter", model: "test-vision", status: "complete",
+      summary: "A river flows over rocks.", raw: { normalized: { people_present: false } })
+    @slideshow.update!(exclude_people: true)
+
+    get slideshow_manifest_path(@slideshow), headers: @headers
+    assert_response :success
+    assert response.parsed_body.fetch("exclude_people")
+    assert_equal [ landscape.id ], response.parsed_body.fetch("slides").pluck("id")
+    get slideshow_image_path(@slideshow, unchecked), headers: @headers
+    assert_response :not_found
+
+    path = slideshow_image_path(@slideshow, landscape)
+    get path, headers: @headers
+    assert_response :success
+    landscape.photo_people_tags.create!(user: users(:two), tagged_by: @owner)
+    head path, headers: @headers
+    assert_response :not_found
+    get path, headers: @headers
+    assert_response :not_found
+
+    @slideshow.update!(exclude_people: false)
+    get path, headers: @headers
+    assert_response :success
   end
 
   test "manifest paginates without gaps and rejects malformed cursors" do

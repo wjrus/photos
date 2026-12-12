@@ -28,13 +28,7 @@ class Slideshow < ApplicationRecord
   end
 
   def photos
-    if photo_album_id
-      self.class.eligible_photos.where(id: PhotoAlbumMembership.where(photo_album_id: photo_album_id).select(:photo_id))
-    elsif location_id.present?
-      PhotoLocationArea.current_scope_for(self.class.geotagged_photos(owner), location_id)
-    else
-      Photo.none
-    end
+    exclude_people? ? source_photos.without_detected_people : source_photos
   end
 
   def key
@@ -64,6 +58,16 @@ class Slideshow < ApplicationRecord
 
   private
 
+  def source_photos
+    if photo_album_id
+      self.class.eligible_photos.where(id: PhotoAlbumMembership.where(photo_album_id: photo_album_id).select(:photo_id))
+    elsif location_id.present?
+      PhotoLocationArea.current_scope_for(self.class.geotagged_photos(owner), location_id)
+    else
+      Photo.none
+    end
+  end
+
   def owner_can_manage_slideshows
     errors.add(:owner, "must have the owner role") unless owner&.owner?
   end
@@ -73,7 +77,7 @@ class Slideshow < ApplicationRecord
       errors.add(:base, "Choose one album or location.")
     elsif photo_album_id
       errors.add(:photo_album, "must belong to the slideshow owner") unless photo_album && photo_album.owner_id == owner_id
-    elsif !owner || !photos.exists?
+    elsif !owner || !source_photos.exists?
       errors.add(:location_id, "must match an available location")
     end
   end

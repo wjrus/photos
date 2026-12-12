@@ -70,11 +70,13 @@ In **Repository status → Slideshows**, choose an album or location and create 
 
 The player loops with a crossfade, defaults to ten seconds per slide, and fits a 1920×1080 display. It groups portraits into pairs or trios when possible. You can change the interval, shuffle, and landscape pan and zoom on the Slideshows tab. Use the arrow keys to step through slides and Space to pause or resume. Move the pointer to see the controls, including fullscreen.
 
+**Exclude people** is off by default. When enabled, the slideshow skips photos without a completed Qwen caption, photos with a person tag, and photos whose saved analysis indicates people. New Qwen results explicitly report whether people are visible. For older results, the filter checks the generated caption and visual tags for mentions of people. Detection can miss people in the background. Enabling the filter uses saved results without starting new analysis.
+
 For a custom player, expand **API access** and copy the manifest URL and API key. Send `Authorization: Bearer <key>` on both manifest and image requests. The browser player reads the key from the URL fragment, which stays out of HTTP request URLs.
 
 | Request | Response |
 | --- | --- |
-| `GET /api/slideshows/:id` | JSON with `name`, `interval_seconds`, `shuffle`, `ken_burns`, `slides`, and `next_cursor`. Each slide reference has an `id`, a same-origin `image_url` path, and oriented `width` and `height` when available. |
+| `GET /api/slideshows/:id` | JSON with `name`, `interval_seconds`, `shuffle`, `ken_burns`, `exclude_people`, `slides`, and `next_cursor`. Each slide reference has an `id`, a same-origin `image_url` path, and oriented `width` and `height` when available. |
 | `GET /api/slideshows/:id?after=<next_cursor>` | Next page in ascending photo ID order, up to 100 photos per page. A null cursor marks the end. Fetch the first page again for a new pass. |
 | `GET <image_url>` | A metadata-stripped JPEG scaled to fit 1920×1080. Photos removed from the source return HTTP 404. |
 

@@ -30,8 +30,9 @@ class OpenrouterVisionClient
   MAX_TAG_LENGTH = 40
   MAX_READABLE_TEXT_ITEMS = 8
   MAX_READABLE_TEXT_LENGTH = 120
+  PEOPLE_PRESENT_DESCRIPTION = "True if any actual person is visible, including a partial figure or someone in the background. Otherwise false. Do not identify anyone.".freeze
   DEFAULT_PROMPT = <<~PROMPT.strip.freeze
-    Describe the image accurately in 1-2 natural sentences. Mention people, setting, actions, notable objects, and clearly readable text only when they are visibly present. Never state what the image does not contain, and omit categories that do not apply. Do not speculate, identify people by name, or infer sensitive traits.
+    Describe the image accurately in 1-2 natural sentences. Mention people, setting, actions, notable objects, and clearly readable text only when they are visibly present. Never state what the image does not contain in the caption, and omit categories that do not apply to that description. Do not speculate, identify people by name, or infer sensitive traits.
 
     Do not transcribe text-heavy documents, screens, signs, or menus in full. Include at most 8 representative readable text snippets, each no longer than 120 characters.
 
@@ -39,6 +40,7 @@ class OpenrouterVisionClient
     - caption: the 1-2 sentence description
     - tags: an array of up to 12 short, lowercase visual search terms
     - readable_text: an array of short strings that are clearly readable in the image
+    - people_present: #{PEOPLE_PRESENT_DESCRIPTION}
   PROMPT
 
   attr_reader :max_tokens, :model
@@ -95,6 +97,7 @@ class OpenrouterVisionClient
         .filter_map { |text| text.to_s.strip.first(MAX_READABLE_TEXT_LENGTH).presence }
         .uniq
         .first(MAX_READABLE_TEXT_ITEMS),
+      "people_present" => result["people_present"].presence_in([ true, false ]),
       "recovered_from_invalid_json" => result["_recovered_from_invalid_json"] == true,
       "input_tokens" => usage["prompt_tokens"],
       "output_tokens" => usage["completion_tokens"],
@@ -150,9 +153,12 @@ class OpenrouterVisionClient
                 description: "Up to 8 representative short strings that are clearly readable in the image, never a full transcription.",
                 maxItems: MAX_READABLE_TEXT_ITEMS,
                 items: { type: "string", maxLength: MAX_READABLE_TEXT_LENGTH }
+              },
+              people_present: {
+                type: "boolean", description: PEOPLE_PRESENT_DESCRIPTION
               }
             },
-            required: %w[caption tags readable_text],
+            required: %w[caption tags readable_text people_present],
             additionalProperties: false
           }
         }

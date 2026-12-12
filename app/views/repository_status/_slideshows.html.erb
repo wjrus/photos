@@ -22,6 +22,10 @@
       <%= form.label :ken_burns, class: "flex items-center gap-2 text-sm" do %><%= form.check_box :ken_burns %> Pan and zoom landscapes (Ken Burns)<% end %>
     </div>
     <p class="text-sm text-zinc-600 sm:col-span-2">Portraits appear in pairs or trios when available.</p>
+    <div class="sm:col-span-2">
+      <%= form.label :exclude_people, class: "flex items-center gap-2 text-sm font-semibold" do %><%= form.check_box :exclude_people, aria: { describedby: "exclude-people-help" } %> Exclude people<% end %>
+      <p id="exclude-people-help" class="mt-1 text-sm text-zinc-600">Uses existing Qwen analysis. Skips photos without a completed caption and photos with tagged or detected people. Detection can miss people in the background.</p>
+    </div>
     <div class="flex items-center gap-4 sm:col-span-2">
       <%= form.submit editing ? "Save changes" : "Create slideshow", class: repository_button_class(primary: true) %>
       <% if editing %><%= link_to "Cancel", repository_status_path(section: "slideshows"), class: "text-sm font-semibold text-teal-700 underline" %><% end %>
@@ -44,6 +48,7 @@
             · <%= slideshow.interval_seconds %>s per slide
             <% if slideshow.shuffle? %> · Shuffle<% end %>
             <% if slideshow.ken_burns? %> · Ken Burns<% end %>
+            <% if slideshow.exclude_people? %> · Exclude people<% end %>
           </p>
         </div>
         <%= repository_badge(slideshow.revoked? ? "Revoked" : "Active", tone: slideshow.revoked? ? :neutral : :good) %>

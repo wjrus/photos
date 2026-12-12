@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -630,6 +630,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_000000) do
     t.datetime "revoked_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "exclude_people", default: false, null: false
     t.index ["owner_id"], name: "index_slideshows_on_owner_id"
     t.index ["photo_album_id"], name: "index_slideshows_on_photo_album_id"
     t.check_constraint "interval_seconds >= 3 AND interval_seconds <= 300", name: "slideshows_interval_seconds"

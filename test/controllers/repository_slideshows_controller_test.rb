@@ -10,13 +10,15 @@ class RepositorySlideshowsControllerTest < ActionDispatch::IntegrationTest
   test "owner creates, edits, rotates and revokes a kiosk link" do
     sign_in_as(@owner)
     assert_difference "Slideshow.count", 1 do
-      post repository_slideshows_path, params: { slideshow: { name: "Hall screen", source: "album:#{@album.id}" } }
+      post repository_slideshows_path, params: { slideshow: { name: "Hall screen", source: "album:#{@album.id}", exclude_people: "1" } }
     end
     assert_redirected_to @tab
     follow_redirect!
     assert_select "turbo-frame[src=?]", repository_status_path(section: "slideshows", synchronous: 1)
     get repository_status_path(section: "slideshows", synchronous: 1)
     slideshow = @owner.slideshows.sole
+    assert_predicate slideshow, :exclude_people?
+    assert_select "article", text: /Exclude people/
     assert_includes response.headers.fetch("Cache-Control"), "no-store"
     assert_select "meta[name='turbo-cache-control'][content='no-cache']"
     assert_select "input[readonly][value=?]", kiosk_slideshow_url(slideshow, anchor: slideshow.key)
@@ -31,12 +33,14 @@ class RepositorySlideshowsControllerTest < ActionDispatch::IntegrationTest
     location_id = PhotoLocationArea.id_for_coordinates(10, 20)
     get repository_status_path(section: "slideshows", edit_slideshow: slideshow.id, synchronous: 1)
     assert_select "option[selected][value=?]", "album:#{@album.id}"
+    assert_select "input[name='slideshow[exclude_people]'][type=checkbox][checked]"
     assert_select "optgroup[label=Locations] option[value=?]", "location:#{location_id}"
     patch repository_slideshow_path(slideshow), params: { slideshow: {
-      source: "location:#{location_id}", interval_seconds: 25, shuffle: "0", ken_burns: "0"
+      source: "location:#{location_id}", interval_seconds: 25, shuffle: "0", ken_burns: "0", exclude_people: "0"
     } }
     assert_redirected_to @tab
     assert_equal [ nil, location_id, 25, false, false ], slideshow.reload.values_at(:photo_album_id, :location_id, :interval_seconds, :shuffle, :ken_burns)
+    refute_predicate slideshow, :exclude_people?
     previous_key = slideshow.key
     patch rotate_repository_slideshow_path(slideshow)
     assert_redirected_to @tab
