@@ -1,0 +1,16 @@
+<div data-controller="confirm-modal" data-action="keydown@window->confirm-modal#keydown">
+  <button type="button" class="<%= repository_button_class %>" aria-haspopup="dialog" aria-controls="<%= id %>" data-action="confirm-modal#open"><%= label %></button>
+  <div id="<%= id %>" class="fixed inset-0 z-50 hidden items-center justify-center bg-zinc-950/65 p-4 text-left backdrop-blur-sm"
+       role="dialog" aria-modal="true" aria-labelledby="<%= id %>-title" aria-describedby="<%= id %>-description"
+       data-confirm-modal-target="dialog">
+    <div class="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-5 text-zinc-950 shadow-2xl" data-confirm-modal-target="panel">
+      <h2 id="<%= id %>-title" class="break-words text-lg font-semibold"><%= title %></h2>
+      <p id="<%= id %>-description" class="mt-3 text-sm leading-6 text-zinc-600"><%= description %></p>
+      <div class="mt-5 flex flex-wrap justify-end gap-2">
+        <button type="button" class="<%= repository_button_class %>" data-action="confirm-modal#close">Cancel</button>
+        <%= button_to local_assigns.fetch(:confirm_label, label), url, method: method, form: { data: { turbo_frame: "_top" } },
+              class: "inline-flex min-h-10 items-center justify-center rounded-lg bg-rose-800 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-950" %>
+      </div>
+    </div>
+  </div>
+</div>

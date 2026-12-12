@@ -18,9 +18,14 @@ class RepositorySlideshowsController < ApplicationController
     redirect_to slideshows_tab, status: :see_other, notice: "Key rotated. Copy the new URL to your kiosk."
   end
 
-  def destroy
+  def revoke
     current_user.slideshows.find(params[:id]).revoke!
     redirect_to slideshows_tab, status: :see_other, notice: "Slideshow access revoked."
+  end
+
+  def destroy
+    current_user.slideshows.find(params[:id]).destroy!
+    redirect_to slideshows_tab, status: :see_other, notice: "Slideshow permanently deleted."
   end
 
   private

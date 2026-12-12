@@ -80,7 +80,7 @@ For a custom player, expand **API access** and copy the manifest URL and API key
 | `GET /api/slideshows/:id?after=<next_cursor>` | Next page in ascending photo ID order, up to 100 photos per page. A null cursor marks the end. Fetch the first page again for a new pass. |
 | `GET <image_url>` | A metadata-stripped JPEG scaled to fit 1920×1080. Photos removed from the source return HTTP 404. |
 
-Editing a slideshow keeps its URL. **Rotate key** issues a replacement kiosk URL and API key. **Revoke access** disables the slideshow. Old keys receive HTTP 401 on subsequent requests.
+Editing a slideshow keeps its URL. **Rotate key** issues a replacement kiosk URL and API key. **Revoke access** disables playback and keeps the slideshow in the list. **Delete slideshow** permanently removes an active or revoked slideshow and invalidates its key. The source album and photos stay in your library. Old keys receive HTTP 401 on subsequent requests.
 
 ## Development
 

@@ -55,6 +55,31 @@ class RepositorySlideshowsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "owner can permanently delete active and revoked slideshows while preserving their source" do
+    sign_in_as(@owner)
+    photo = File.open(Rails.root.join("public/icon.png"), "rb") do |file|
+      @owner.photos.create!(original: { io: file, filename: "sample.png", content_type: "image/png" })
+    end
+    @album.photos << photo
+    active = @owner.slideshows.create!(name: "Active screen", photo_album: @album)
+    revoked = @owner.slideshows.create!(name: "Retired screen", photo_album: @album)
+    delete revoke_repository_slideshow_path(revoked)
+    assert_predicate revoked.reload, :revoked?
+
+    [ active, revoked ].each do |slideshow|
+      headers = { "Authorization" => "Bearer #{slideshow.key}" }
+      assert_difference "Slideshow.count", -1 do
+        delete permanently_delete_repository_slideshow_path(slideshow)
+      end
+      assert_redirected_to @tab
+      get slideshow_manifest_path(slideshow), headers: headers
+      assert_response :unauthorized
+      get slideshow_image_path(slideshow, photo), headers: headers
+      assert_response :unauthorized
+    end
+    assert_equal [ photo ], @album.reload.photos.to_a
+  end
+
   test "anonymous and signed-in viewers cannot list or change slideshows" do
     slideshow = @owner.slideshows.create!(name: "Sample screen", photo_album: @album)
     original_key = slideshow.key
@@ -71,6 +96,8 @@ class RepositorySlideshowsControllerTest < ActionDispatch::IntegrationTest
       patch rotate_repository_slideshow_path(slideshow)
       assert_redirected_to root_path
       delete repository_slideshow_path(slideshow)
+      assert_redirected_to root_path
+      delete permanently_delete_repository_slideshow_path(slideshow)
       assert_redirected_to root_path
     end
     assert_equal "Sample screen", slideshow.reload.name
@@ -98,6 +125,10 @@ class RepositorySlideshowsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     delete repository_slideshow_path(foreign_show)
     assert_response :not_found
+    assert_no_difference "Slideshow.count" do
+      delete permanently_delete_repository_slideshow_path(foreign_show)
+      assert_response :not_found
+    end
   end
 
   private

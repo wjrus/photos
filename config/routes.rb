@@ -82,8 +82,11 @@ Rails.application.routes.draw do
   post "/repository_status", to: "repository_status#create"
   patch "/repository_status", to: "repository_status#update"
   scope path: "repository", as: "repository" do
-    resources :slideshows, controller: "repository_slideshows", only: %i[create update destroy] do
+    resources :slideshows, controller: "repository_slideshows", only: %i[create update] do
       patch :rotate, on: :member
+      # Existing kiosk management forms used DELETE on the member URL to revoke access.
+      delete "", on: :member, action: :revoke, as: :revoke
+      delete "permanent", on: :member, action: :destroy, as: :permanently_delete
     end
   end
   get "/queues", to: "queue_status#show", as: :queue_status

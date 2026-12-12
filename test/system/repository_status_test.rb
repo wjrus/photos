@@ -54,12 +54,75 @@ class RepositoryStatusTest < ApplicationSystemTestCase
     click_button "Save changes"
     assert_selector "article", text: "18s per slide"
     assert_no_selector "article", text: "Exclude people"
-    accept_confirm { click_button "Revoke access" }
+    slideshow = @owner.slideshows.sole
+    click_button "Revoke access"
+    within "[role='dialog']", text: slideshow.name do
+      assert_selector "button:focus", exact_text: "Cancel"
+      assert_no_horizontal_overflow
+      find_button("Cancel").send_keys(:escape)
+    end
+    assert_no_selector "[role='dialog']"
+    assert_selector "article button:focus", exact_text: "Revoke access"
+    assert_not slideshow.reload.revoked?
+    click_button "Revoke access"
+    within("[role='dialog']", text: slideshow.name) { click_button "Revoke access" }
     assert_selector "article", text: "Revoked"
+    assert_predicate slideshow.reload, :revoked?
     assert_no_link "Open player"
+    click_button "Delete slideshow"
+    within("[role='dialog']", text: slideshow.name) { click_button "Cancel" }
+    assert_no_selector "[role='dialog']"
+    assert_selector "article button:focus", exact_text: "Delete slideshow"
+    assert_predicate slideshow.reload, :revoked?
+    click_button "Delete slideshow"
+    within("[role='dialog']", text: slideshow.name) { click_button "Permanently delete" }
+    assert_text "No slideshows yet."
+    assert_not Slideshow.exists?(slideshow.id)
   ensure
     browser&.execute_cdp("Emulation.clearDeviceMetricsOverride")
     browser&.execute_cdp("Browser.resetPermissions")
+  end
+
+  test "owner rotates and deletes only the selected active slideshow after confirmation" do
+    album = @owner.photo_albums.create!(title: "Sample album")
+    selected = @owner.slideshows.create!(name: "Gallery kiosk", photo_album: album)
+    other = @owner.slideshows.create!(name: "Kitchen kiosk", photo_album: album)
+    original_key = selected.key
+    other_key = other.key
+    visit repository_status_path(section: "slideshows")
+
+    within("article", text: selected.name) { click_button "Rotate key" }
+    within "[role='dialog']", text: selected.name do
+      assert_selector "button:focus", exact_text: "Cancel"
+      find_button("Cancel").send_keys([ :shift, :tab ])
+      assert_selector "button:focus", exact_text: "Rotate key"
+      find_button("Rotate key").send_keys(:tab)
+      assert_selector "button:focus", exact_text: "Cancel"
+      click_button "Cancel"
+    end
+    assert_no_selector "[role='dialog']"
+    within("article", text: selected.name) { assert_selector "button:focus", exact_text: "Rotate key" }
+    assert selected.reload.authenticates?(original_key)
+
+    within("article", text: selected.name) { click_button "Rotate key" }
+    within("[role='dialog']", text: selected.name) { click_button "Rotate key" }
+    assert_text "Key rotated."
+    assert_not selected.reload.authenticates?(original_key)
+    assert other.reload.authenticates?(other_key)
+
+    within("article", text: selected.name) { click_button "Delete slideshow" }
+    within("[role='dialog']", text: selected.name) { find_button("Cancel").send_keys(:escape) }
+    assert_no_selector "[role='dialog']"
+    within("article", text: selected.name) { assert_selector "button:focus", exact_text: "Delete slideshow" }
+    assert_not selected.reload.revoked?
+
+    within("article", text: selected.name) { click_button "Delete slideshow" }
+    within("[role='dialog']", text: selected.name) { click_button "Permanently delete" }
+    assert_text "Slideshow permanently deleted."
+    assert_selector "article", text: other.name
+    assert_no_selector "article", text: selected.name
+    assert_not Slideshow.exists?(selected.id)
+    assert other.reload.authenticates?(other_key)
   end
 
   test "queue updates leave slower panels and the page document alone" do
