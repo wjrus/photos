@@ -56,7 +56,8 @@
 }
 
 @keyframes kiosk-pan {
-  from { transform: translate(0%, 0%) scale(1); }
+  /* Slight overscan keeps fractional compositor pixels inside the photo at rest. */
+  from { transform: translate(0%, 0%) scale(1.005); }
   to { transform: translate(var(--kiosk-pan-x, 0%), var(--kiosk-pan-y, 0%)) scale(1.06); }
 }
 

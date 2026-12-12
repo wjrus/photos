@@ -113,6 +113,12 @@ class KioskSlideshowTest < ApplicationSystemTestCase
     assert_operator first[0] * second[0], :<, 0, "The tiles should zoom in opposite directions"
     assert_operator first[1] * second[1], :<, 0, "Horizontal pan headings should differ"
     assert_operator first[2] * second[2], :<, 0, "Vertical pan headings should differ"
+    page.execute_script(<<~JS)
+      for (const img of document.querySelectorAll(".kiosk-current img")) {
+        const pan = img.getAnimations()[0]
+        pan.currentTime = pan.effect.getTiming().duration
+      }
+    JS
     assert_photo_coverage(2)
   end
 
