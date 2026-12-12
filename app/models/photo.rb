@@ -48,6 +48,7 @@ class Photo < ApplicationRecord
   has_one_attached :original do |attachable|
     attachable.variant :stream, resize_to_fill: [ 700, 700 ], format: :jpg, saver: { strip: true, quality: 72 }
     attachable.variant :display, resize_to_limit: [ 1800, 1800 ], format: :jpg, saver: { strip: true, quality: 82 }
+    attachable.variant :kiosk, resize_to_limit: [ 1920, 1080 ], format: :jpg, saver: { strip: true, quality: 82 }
   end
   has_one_attached :video_preview
   has_one_attached :video_display

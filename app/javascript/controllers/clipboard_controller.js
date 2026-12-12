@@ -14,13 +14,13 @@ export default class extends Controller {
   async copy(event) {
     try {
       await navigator.clipboard.writeText(this.sourceTarget.value)
-      this.statusTarget.textContent = "Link copied."
+      this.statusTarget.textContent = "Copied."
       if (!event) this.updateFlash("Share link created and copied to your clipboard.")
     } catch {
       if (event) {
         this.sourceTarget.focus()
         this.sourceTarget.select()
-        this.statusTarget.textContent = "Link selected."
+        this.statusTarget.textContent = "Text selected. Use your copy command."
       } else {
         this.statusTarget.textContent = "Automatic copy was blocked."
         this.updateFlash("Share link created, but automatic copy was blocked. Use Copy link in Album info.")

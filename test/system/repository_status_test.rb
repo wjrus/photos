@@ -26,6 +26,37 @@ class RepositoryStatusTest < ApplicationSystemTestCase
     assert_current_path repository_status_path(section: "overview")
   end
 
+  test "owner manages and copies a kiosk link at desktop and mobile widths" do
+    @owner.photo_albums.create!(title: "Sample landscapes")
+    visit repository_status_path
+    click_link "Slideshows"
+    fill_in "Slideshow name", with: "Hall display"
+    select "Sample landscapes", from: "Photo source"
+    click_button "Create slideshow"
+    assert_selector "article h3", text: "Hall display"
+    assert_no_horizontal_overflow
+    browser = page.driver.browser
+    browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
+    find("summary", text: "API access").click
+    assert_field "API key", readonly: true
+    assert_no_horizontal_overflow
+    browser.execute_cdp("Browser.grantPermissions", origin: page.evaluate_script("location.origin"), permissions: [ "clipboardReadWrite", "clipboardSanitizedWrite" ])
+    find("button[aria-label='Copy Kiosk URL']").click
+    assert_selector "[aria-live=polite]", text: "Copied."
+    assert page.evaluate_async_script("const done = arguments[0]; navigator.clipboard.readText().then(text => done(text === document.querySelector('article input').value), () => done(false))")
+    click_link "Edit"
+    assert_field "Photo source", with: "album:#{@owner.photo_albums.sole.id}"
+    fill_in "Seconds per slide", with: 18
+    click_button "Save changes"
+    assert_selector "article", text: "18s per slide"
+    accept_confirm { click_button "Revoke access" }
+    assert_selector "article", text: "Revoked"
+    assert_no_link "Open player"
+  ensure
+    browser&.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    browser&.execute_cdp("Browser.resetPermissions")
+  end
+
   test "queue updates leave slower panels and the page document alone" do
     visit_dashboard
     assert_selector "#{panel_selector('library')} [data-panel-sample]"

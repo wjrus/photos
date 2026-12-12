@@ -1,0 +1,350 @@
+// This entry point runs only in the standalone kiosk document.
+const player = document.querySelector("[data-manifest-url]")
+const stage = player.querySelector(".kiosk-stage")
+const status = player.querySelector(".kiosk-status")
+const controls = player.querySelector(".kiosk-controls")
+const playback = controls.querySelector("[data-playback]")
+const fullscreen = controls.querySelector("[data-fullscreen]")
+const key = location.hash.slice(1)
+const retryDelay = 15_000
+
+let sequence, index = -1
+let currentPhotos = []
+let interval = 10_000
+let paused = false, loading = false, stopped = false
+let checkingAccess = false
+let advanceTimer, idleTimer, accessTimer
+let lastVerified = 0
+
+class AccessDenied extends Error {}
+class MissingPhoto extends Error {}
+
+async function request(path, { method = "GET", image = false } = {}) {
+  const response = await fetch(path, {
+    method,
+    mode: "same-origin",
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-store",
+    referrerPolicy: "no-referrer",
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(30_000)
+  })
+  if ([401, 403].includes(response.status)) throw new AccessDenied()
+  if (response.status === 404 && !image) throw new AccessDenied()
+  if (image && !response.ok && response.status !== 429) throw new MissingPhoto()
+  if (!response.ok) throw new Error("Slideshow request failed")
+  return response
+}
+
+function isPortrait(photo) {
+  return photo.height > photo.width
+}
+
+function hasDimensions(photo) {
+  return photo.width > 0 && photo.height > 0
+}
+
+function portraitFrames(portraits) {
+  const frames = []
+  for (let i = 0; i < portraits.length;) {
+    // Four remaining portraits fill two pairs. Every other batch can take three.
+    const size = portraits.length - i === 4 ? 2 : 3
+    frames.push(portraits.slice(i, i + size))
+    i += size
+  }
+  return frames
+}
+
+class FrameSequence {
+  constructor(items) {
+    this.items = items
+    this.frames = []
+    this.cursor = 0
+    this.portraits = []
+    if (items.every(hasDimensions)) {
+      const portraits = portraitFrames(items.filter(isPortrait))
+      this.frames = [...portraits, ...items.filter(photo => !isPortrait(photo)).map(photo => [photo])]
+      this.frames.sort((a, b) => a[0].order - b[0].order)
+      this.cursor = items.length
+    }
+  }
+
+  async at(position, images) {
+    // Sources with missing metadata are classified as they play. Keeping two
+    // portraits in reserve lets us emit trios without stranding a final singleton.
+    while (this.frames.length <= position && this.cursor < this.items.length) {
+      const photo = this.items[this.cursor]
+      if (!hasDimensions(photo)) {
+        try {
+          await loadPhoto(photo, images)
+        } catch (error) {
+          if (error instanceof MissingPhoto) this.cursor++
+          throw error
+        }
+      }
+      this.cursor++
+      if (isPortrait(photo)) {
+        this.portraits.push(photo)
+        if (this.portraits.length === 5) this.frames.push(this.portraits.splice(0, 3))
+      } else {
+        this.frames.push([photo])
+      }
+    }
+    if (this.cursor === this.items.length && this.portraits.length) {
+      this.frames.push(...portraitFrames(this.portraits))
+      this.portraits = []
+    }
+    return this.frames[position]
+  }
+}
+
+async function refreshSlides() {
+  const url = new URL(player.dataset.manifestUrl, location.href)
+  const items = []
+  let settings
+  do {
+    const response = await request(url)
+    const page = await response.json()
+    settings ||= page
+    items.push(...page.slides)
+    if (page.next_cursor == null) break
+    url.searchParams.set("after", page.next_cursor)
+  } while (!stopped)
+  if (stopped) return
+
+  if (settings.shuffle) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      const swap = items[i]
+      items[i] = items[j]
+      items[j] = swap
+    }
+  }
+  // Reuse dimensions discovered from the actual rendition on earlier passes.
+  const previous = new Map(sequence?.items.map(photo => [photo.id, photo]))
+  items.forEach((photo, order) => {
+    photo.order = order
+    const old = previous.get(photo.id)
+    if (!hasDimensions(photo) && old) {
+      photo.width = old.width
+      photo.height = old.height
+    }
+  })
+  sequence = new FrameSequence(items)
+  index = -1
+  interval = settings.interval_seconds * 1000
+  player.style.setProperty("--slide-duration", `${interval}ms`)
+  player.classList.toggle("kiosk-motion", settings.ken_burns)
+  document.title = settings.name
+}
+
+function discardFrame(frame) {
+  frame.remove()
+  for (const image of frame.querySelectorAll("img")) URL.revokeObjectURL(image.src)
+}
+
+function clearStage(message) {
+  for (const frame of Array.from(stage.children)) discardFrame(frame)
+  currentPhotos = []
+  controls.hidden = true
+  status.textContent = message
+  status.hidden = false
+}
+
+function lockPlayer() {
+  stopped = true
+  clearTimeout(advanceTimer)
+  clearInterval(accessTimer)
+  document.title = "Photo slideshow"
+  clearStage("This slideshow link is unavailable.")
+}
+
+async function loadPhoto(photo, images) {
+  if (images.has(photo)) return images.get(photo)
+  const response = await request(photo.image_url, { image: true })
+  const image = new Image()
+  image.alt = `Photo ${photo.order + 1} of ${sequence.items.length}`
+  image.src = URL.createObjectURL(await response.blob())
+  try {
+    await image.decode()
+  } catch {
+    URL.revokeObjectURL(image.src)
+    throw new MissingPhoto()
+  }
+  photo.width = image.naturalWidth
+  photo.height = image.naturalHeight
+  images.set(photo, image)
+  return image
+}
+
+function display(photos, images) {
+  const previous = stage.querySelector(".kiosk-current")
+  const frame = document.createElement("div")
+  frame.className = "kiosk-frame"
+  frame.classList.toggle("kiosk-landscape", photos.length === 1 && !isPortrait(photos[0]))
+  for (const photo of photos) {
+    frame.append(images.get(photo))
+    images.delete(photo)
+  }
+  stage.append(frame)
+  // Commit the transparent frame before starting the crossfade.
+  frame.getBoundingClientRect()
+  frame.classList.add("kiosk-current")
+  if (previous) {
+    previous.classList.remove("kiosk-current")
+    previous.setAttribute("aria-hidden", "true")
+    setTimeout(() => discardFrame(previous), 850)
+  }
+  currentPhotos = photos
+  lastVerified = Date.now()
+  status.hidden = true
+  if (controls.hidden) revealControls()
+  controls.hidden = false
+}
+
+function scheduleAdvance(delay, retry = false) {
+  clearTimeout(advanceTimer)
+  if ((!paused || retry) && !stopped) advanceTimer = setTimeout(() => advance(), delay)
+}
+
+async function advance(direction = 1) {
+  if (stopped || loading) return
+  clearTimeout(advanceTimer)
+  loading = true
+  const wasPaused = paused
+  let delay = interval, retry = false
+  const images = new Map()
+  try {
+    if (!sequence) await refreshSlides()
+    if (stopped) return
+    let position = index + direction
+    if (position < 0) position = sequence.frames.length ? sequence.frames.length - 1 : 0
+    let photos = await sequence.at(position, images)
+    if (!photos && sequence.items.length) {
+      await refreshSlides()
+      if (stopped) return
+      position = 0
+      photos = await sequence.at(position, images)
+    }
+    if (!photos) {
+      sequence = null
+      clearStage("No photos are available. Checking again…")
+      delay = retryDelay
+      retry = true
+      return
+    }
+
+    if (photos.length === currentPhotos.length && photos.every((photo, i) => photo.id === currentPhotos[i].id)) {
+      index = position
+      delay = interval
+      return
+    }
+
+    const ready = []
+    for (const photo of photos) {
+      try {
+        await loadPhoto(photo, images)
+        ready.push(photo)
+      } catch (error) {
+        if (!(error instanceof MissingPhoto)) throw error
+      }
+      if (stopped) return
+    }
+    if (paused && !wasPaused && currentPhotos.length) return
+    index = position
+    if (ready.length) {
+      display(ready, images)
+      delay = interval
+    } else {
+      if (!stage.childElementCount) clearStage("Waiting for available photos…")
+      // Move past a bad derivative without tight-looping over a failed server.
+      delay = 3000
+      retry = true
+    }
+  } catch (error) {
+    if (error instanceof AccessDenied) return lockPlayer()
+    if (!stopped && !stage.childElementCount) clearStage("Waiting for the slideshow to reconnect…")
+    delay = retryDelay
+    retry = true
+  } finally {
+    for (const image of images.values()) URL.revokeObjectURL(image.src)
+    loading = false
+    scheduleAdvance(delay, retry)
+  }
+}
+
+function togglePlayback() {
+  paused = !paused
+  playback.textContent = paused ? "Play" : "Pause"
+  player.classList.toggle("kiosk-paused", paused)
+  scheduleAdvance(interval)
+}
+
+function revealControls() {
+  player.classList.remove("kiosk-idle")
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => player.classList.add("kiosk-idle"), 3000)
+}
+
+async function checkAccess(force = false) {
+  // Paused frames and long display intervals still observe live visibility and
+  // revocation. The image endpoint checks both without sending image bytes.
+  if (!key || stopped || loading || checkingAccess || (!force && Date.now() - lastVerified < 30_000)) return
+  checkingAccess = true
+  const photos = currentPhotos
+  try {
+    if (!photos.length) await request(player.dataset.manifestUrl, { method: "HEAD" })
+    for (const photo of photos) await request(photo.image_url, { method: "HEAD", image: true })
+    lastVerified = Date.now()
+  } catch (error) {
+    if (error instanceof AccessDenied) return lockPlayer()
+    if (error instanceof MissingPhoto && photos === currentPhotos) {
+      clearStage("Refreshing slideshow…")
+      if (!loading) {
+        sequence = null
+        advance()
+      }
+    }
+  } finally {
+    checkingAccess = false
+  }
+}
+
+controls.querySelector("[data-previous]").addEventListener("click", () => advance(-1))
+controls.querySelector("[data-next]").addEventListener("click", () => advance())
+playback.addEventListener("click", togglePlayback)
+fullscreen.hidden = !document.fullscreenEnabled
+fullscreen.addEventListener("click", async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    fullscreen.hidden = true
+  }
+})
+document.addEventListener("fullscreenchange", () => {
+  fullscreen.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen"
+})
+player.addEventListener("pointermove", revealControls)
+player.addEventListener("pointerdown", revealControls)
+document.addEventListener("keydown", event => {
+  revealControls()
+  if (controls.hidden || event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.key === "ArrowRight") advance()
+  else if (event.key === "ArrowLeft") advance(-1)
+  else if (event.key === " " && event.target.tagName !== "BUTTON") togglePlayback()
+  else return
+  event.preventDefault()
+})
+window.addEventListener("hashchange", () => location.reload())
+window.addEventListener("pagehide", lockPlayer)
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload() })
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkAccess(true) })
+
+if (key) {
+  accessTimer = setInterval(checkAccess, 30_000)
+  advance()
+} else {
+  clearStage("Open the complete kiosk URL, including its key.")
+}

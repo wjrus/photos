@@ -1,0 +1,9 @@
+<% settings_path = repository_status_path(section: "slideshows", edit_slideshow: params[:edit_slideshow], synchronous: 1) %>
+<%= turbo_frame_tag "repository-slideshows", target: "_top", src: (@slideshows ? nil : settings_path) do %>
+  <% if @slideshows %>
+    <%= render "repository_status/slideshows" %>
+  <% else %>
+    <p class="mt-6 text-sm text-zinc-600" role="status">Loading slideshow settings…</p>
+    <noscript><%= link_to "Load slideshow settings", settings_path, class: "text-sm font-semibold text-teal-700 underline" %></noscript>
+  <% end %>
+<% end %>

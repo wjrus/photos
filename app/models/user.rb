@@ -6,6 +6,7 @@ class User < ApplicationRecord
   has_secure_password validations: false
 
   has_many :device_sessions, dependent: :destroy
+  has_many :slideshows, foreign_key: :owner_id, dependent: :destroy, inverse_of: :owner
 
   has_many :photos, foreign_key: :owner_id, dependent: :restrict_with_exception, inverse_of: :owner
   has_many :photo_albums, foreign_key: :owner_id, dependent: :restrict_with_exception, inverse_of: :owner

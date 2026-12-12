@@ -102,8 +102,7 @@ class PhotoBook < ApplicationRecord
 
   def self.oriented_dimensions(photo)
     metadata = photo.print_metadata
-    dimensions = [ metadata&.width, metadata&.height ]
-    (5..8).cover?(metadata&.orientation.to_i) ? dimensions.reverse : dimensions
+    PhotoMetadata.oriented_dimensions(metadata&.width, metadata&.height, metadata&.orientation)
   end
 
   private

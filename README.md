@@ -64,6 +64,22 @@ The owner can create guest links from an album's **Album info > Sharing > Links*
 
 The `?key=...` URL is used once to establish an encrypted, HTTP-only album access cookie and then redirects to the clean album URL. A successful key exchange counts as one use. Guest access is limited to that album's non-archived, non-restricted photos and captions, and guest responses are marked private, non-cacheable, and excluded from search indexing.
 
+## Kiosk slideshows
+
+In **Repository status → Slideshows**, choose an album or location and create a slideshow. Copy its **Kiosk URL** into your screensaver or kiosk browser. The URL includes a key after `#`. Anyone with the complete URL can play the selected photos, including unpublished ones. The slideshow excludes archived photos, restricted photos, and videos.
+
+The player loops with a crossfade, defaults to ten seconds per slide, and fits a 1920×1080 display. It groups portraits into pairs or trios when possible. You can change the interval, shuffle, and landscape pan and zoom on the Slideshows tab. Use the arrow keys to step through slides and Space to pause or resume. Move the pointer to see the controls, including fullscreen.
+
+For a custom player, expand **API access** and copy the manifest URL and API key. Send `Authorization: Bearer <key>` on both manifest and image requests. The browser player reads the key from the URL fragment, which stays out of HTTP request URLs.
+
+| Request | Response |
+| --- | --- |
+| `GET /api/slideshows/:id` | JSON with `name`, `interval_seconds`, `shuffle`, `ken_burns`, `slides`, and `next_cursor`. Each slide reference has an `id`, a same-origin `image_url` path, and oriented `width` and `height` when available. |
+| `GET /api/slideshows/:id?after=<next_cursor>` | Next page in ascending photo ID order, up to 100 photos per page. A null cursor marks the end. Fetch the first page again for a new pass. |
+| `GET <image_url>` | A metadata-stripped JPEG scaled to fit 1920×1080. Photos removed from the source return HTTP 404. |
+
+Editing a slideshow keeps its URL. **Rotate key** issues a replacement kiosk URL and API key. **Revoke access** disables the slideshow. Old keys receive HTTP 401 on subsequent requests.
+
 ## Development
 
 Requirements:

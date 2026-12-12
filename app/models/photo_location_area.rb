@@ -200,10 +200,22 @@ class PhotoLocationArea
           id = replacement
         end
       end
-      return region_scope(scope, id)
     end
 
-    if (buckets = nearby_buckets(id))
+    current_scope_for(scope, id)
+  end
+
+  # Persistent access grants must match the selected directory group even when
+  # old gallery URLs have been aliased to a larger region after regrouping.
+  def self.current_scope_for(scope, id)
+    if (place_id = PhotoLocation.place_record_id(id))
+      scope = scope.where(photo_metadata: { photo_place_id: place_id })
+    elsif !grouped_id?(id)
+      return scope.none
+    elsif id.start_with?("region-", "city-")
+      return region_scope(scope, id)
+    else
+      buckets = nearby_buckets(id)
       south, west = buckets.map { |bucket| bucket * CELL_SIZE.to_d }
       scope = scope.where("photo_metadata.latitude >= ? AND photo_metadata.latitude < ? AND photo_metadata.longitude >= ? AND photo_metadata.longitude < ?",
         south, south + CELL_SIZE.to_d, west, west + CELL_SIZE.to_d)

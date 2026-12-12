@@ -105,6 +105,8 @@
       </div>
     <% elsif @status_section == "queues" %>
       <div class="mt-6"><%= render "panel", panel: "queues", title: "Queues", interval: 20 %></div>
+    <% elsif @status_section == "slideshows" %>
+      <%= render "slideshows_frame" %>
     <% end %>
   </main>
 </section>

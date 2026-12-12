@@ -2,7 +2,7 @@ class RepositoryStatusController < ApplicationController
   MANAGED_QUEUE_NAMES = RepositoryStatusData::MANAGED_QUEUE_NAMES
   SECTION_PANELS = {
     "overview" => %w[library queues activity], "files" => %w[health maintenance],
-    "analysis" => %w[analysis], "queues" => %w[queues]
+    "analysis" => %w[analysis], "queues" => %w[queues], "slideshows" => []
   }.freeze
   SECTION_ALIASES = { "maintenance" => "files", "health" => "files", "activity" => "overview" }.freeze
 
@@ -14,6 +14,12 @@ class RepositoryStatusController < ApplicationController
     @status_section = status_section
     load_settings if @status_section.in?(%w[files analysis])
     return unless params[:synchronous] == "1"
+
+    if @status_section == "slideshows"
+      load_slideshows
+      render partial: "slideshows_frame" if turbo_frame_request?
+      return
+    end
 
     source = RepositoryStatusData.new(owner_id: current_user.id)
     @panel_data = SECTION_PANELS.fetch(@status_section).to_h { |panel| [ panel, source.fetch(panel).fetch(:data) ] }
@@ -94,6 +100,17 @@ class RepositoryStatusController < ApplicationController
   end
 
   private
+
+  def load_slideshows
+    @slideshows = current_user.slideshows.includes(:photo_album).order(created_at: :desc, id: :desc)
+    @slideshow = if params[:edit_slideshow].present?
+      current_user.slideshows.where(revoked_at: nil).find(params[:edit_slideshow])
+    else
+      current_user.slideshows.build
+    end
+    @album_options = current_user.photo_albums.display_order.pluck(:title, :id)
+    @location_options = Slideshow.location_options(current_user)
+  end
 
   def prevent_status_caching
     response.headers["Cache-Control"] = "private, no-store"

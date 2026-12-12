@@ -19,6 +19,10 @@ class PhotoMetadata < ApplicationRecord
     photo.metadata || find_or_create_by!(photo_id: photo.id)
   end
 
+  def self.oriented_dimensions(width, height, orientation)
+    (5..8).cover?(orientation.to_i) ? [ height, width ] : [ width, height ]
+  end
+
   def location?
     latitude.present? && longitude.present?
   end

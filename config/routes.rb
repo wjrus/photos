@@ -37,6 +37,12 @@ Rails.application.routes.draw do
 
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
 
+  get "/slideshows/:id", to: "kiosk_slideshows#show", as: :kiosk_slideshow, id: /\d+/, format: false
+  scope "/api/slideshows/:id", id: /\d+/, format: false do
+    get "/", to: "api/slideshows#show", as: :slideshow_manifest
+    get "photos/:photo_id", to: "api/slideshows#image", as: :slideshow_image, photo_id: /\d+/
+  end
+
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "health#show", as: :rails_health_check
@@ -75,6 +81,11 @@ Rails.application.routes.draw do
   get "/repository_status/panels/:panel", to: "repository_status#panel", as: :repository_status_panel, defaults: { format: :json }
   post "/repository_status", to: "repository_status#create"
   patch "/repository_status", to: "repository_status#update"
+  scope path: "repository", as: "repository" do
+    resources :slideshows, controller: "repository_slideshows", only: %i[create update destroy] do
+      patch :rotate, on: :member
+    end
+  end
   get "/queues", to: "queue_status#show", as: :queue_status
   patch "/queues/failures/pruned", to: "queue_status#retry_pruned_failures", as: :retry_pruned_queue_failures
   delete "/queues/failures", to: "queue_status#destroy_failures", as: :queue_failures

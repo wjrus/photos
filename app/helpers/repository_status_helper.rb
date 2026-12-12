@@ -1,4 +1,16 @@
 module RepositoryStatusHelper
+  def repository_slideshow_sources(slideshow, albums, locations)
+    location_options = locations.map { |label, id| [ label, "location:#{id}" ] }
+    if slideshow.location_id? && locations.none? { |_, id| id == slideshow.location_id }
+      location_options << [ "Current location (empty)", "location:#{slideshow.location_id}" ]
+    end
+    selected = slideshow.photo_album_id? ? "album:#{slideshow.photo_album_id}" : "location:#{slideshow.location_id}"
+    grouped_options_for_select({
+      "Albums" => albums.map { |label, id| [ label, "album:#{id}" ] },
+      "Locations" => location_options
+    }, selected)
+  end
+
   def repository_button_class(primary: false)
     colors = primary ? "border-zinc-950 bg-zinc-950 text-white hover:border-teal-700 hover:bg-teal-700" : "border-zinc-300 bg-white text-zinc-800 hover:border-zinc-950 hover:bg-zinc-950 hover:text-white"
     "inline-flex min-h-10 items-center justify-center rounded-lg border px-4 py-2 text-sm font-semibold shadow-sm transition #{colors}"

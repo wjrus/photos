@@ -1,0 +1,121 @@
+.kiosk-slideshow {
+  margin: 0;
+  background: #090909;
+  color: #fafafa;
+  color-scheme: dark;
+  font: 1rem/1.4 system-ui, sans-serif;
+}
+
+.kiosk-slideshow main,
+.kiosk-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.kiosk-frame {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: clamp(4px, 0.5vw, 12px);
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 800ms ease-in-out;
+}
+
+.kiosk-frame img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.kiosk-frame.kiosk-current {
+  opacity: 1;
+}
+
+.kiosk-motion .kiosk-landscape img {
+  animation: kiosk-pan var(--slide-duration, 10s) linear both;
+}
+
+.kiosk-paused .kiosk-stage img {
+  animation-play-state: paused;
+}
+
+@keyframes kiosk-pan {
+  from { transform: scale(1) translate(0, 0); }
+  to { transform: scale(1.06) translate(-0.6%, 0.4%); }
+}
+
+.kiosk-status,
+.kiosk-slideshow noscript {
+  position: absolute;
+  inset: 45% 1rem auto;
+  margin: 0;
+  text-align: center;
+}
+
+.kiosk-slideshow noscript {
+  top: 55%;
+}
+
+.kiosk-controls {
+  position: absolute;
+  left: 50%;
+  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  max-width: calc(100% - 1rem);
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid #ffffff40;
+  border-radius: 0.75rem;
+  background: #18181bed;
+  transition: opacity 180ms;
+}
+
+.kiosk-controls[hidden],
+.kiosk-controls button[hidden] {
+  display: none;
+}
+
+.kiosk-controls button {
+  min-height: 2.75rem;
+  padding: 0.5rem clamp(0.4rem, 2vw, 1rem);
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kiosk-controls button:hover,
+.kiosk-controls button:focus-visible {
+  background: #3f3f46;
+}
+
+.kiosk-controls button:focus-visible {
+  outline: 2px solid white;
+}
+
+.kiosk-idle {
+  cursor: none;
+}
+
+.kiosk-idle .kiosk-controls:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-frame,
+  .kiosk-motion .kiosk-landscape img,
+  .kiosk-controls {
+    animation: none;
+    transition: none;
+  }
+}

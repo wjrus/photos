@@ -1,0 +1,10 @@
+<div data-controller="clipboard" class="min-w-0">
+  <%= label_tag id, label, class: "text-xs font-semibold text-zinc-600" %>
+  <div class="mt-1 flex gap-2">
+    <%= text_field_tag nil, value, id: id, readonly: true, autocomplete: "off", spellcheck: false,
+          class: "min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-xs",
+          data: { clipboard_target: "source", controller: "select-text", action: "focus->select-text#select" } %>
+    <button type="button" class="<%= repository_button_class %>" aria-label="Copy <%= label %>" data-action="clipboard#copy">Copy</button>
+  </div>
+  <span class="text-xs text-zinc-600" aria-live="polite" data-clipboard-target="status"></span>
+</div>

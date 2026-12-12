@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_27_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -618,6 +618,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_27_000000) do
     t.index ["subject_type", "subject_id"], name: "index_repository_events_on_subject"
   end
 
+  create_table "slideshows", force: :cascade do |t|
+    t.bigint "owner_id", null: false
+    t.bigint "photo_album_id"
+    t.string "location_id", limit: 80
+    t.string "name", limit: 80, null: false
+    t.integer "interval_seconds", default: 10, null: false
+    t.boolean "shuffle", default: true, null: false
+    t.boolean "ken_burns", default: true, null: false
+    t.uuid "key_nonce", null: false
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["owner_id"], name: "index_slideshows_on_owner_id"
+    t.index ["photo_album_id"], name: "index_slideshows_on_photo_album_id"
+    t.check_constraint "interval_seconds >= 3 AND interval_seconds <= 300", name: "slideshows_interval_seconds"
+    t.check_constraint "num_nonnulls(photo_album_id, location_id) = 1", name: "slideshows_one_source"
+  end
+
   create_table "upload_batches", force: :cascade do |t|
     t.datetime "committed_at"
     t.datetime "created_at", null: false
@@ -708,6 +726,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_27_000000) do
   add_foreign_key "photo_people_tags", "users", column: "tagged_by_id"
   add_foreign_key "photos", "upload_batches"
   add_foreign_key "photos", "users", column: "owner_id"
+  add_foreign_key "slideshows", "photo_albums", on_delete: :cascade
+  add_foreign_key "slideshows", "users", column: "owner_id", on_delete: :cascade
   add_foreign_key "upload_batches", "users", column: "owner_id"
   add_foreign_key "users", "users", column: "invited_by_id"
 end
