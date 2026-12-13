@@ -44,6 +44,20 @@ class Slideshow < ApplicationRecord
       ActiveSupport::SecurityUtils.secure_compare(key, candidate)
   end
 
+  def portrait_groups(captured_at:, place_id:, latitude:, longitude:)
+    groups = {}
+    if captured_at
+      groups[:capture_group] = group_token("capture", captured_at.to_i.div(30.minutes.to_i))
+    end
+    place = if place_id
+      PhotoLocation.id_for_place(place_id)
+    elsif latitude && longitude
+      PhotoLocation.id_for_coordinates(latitude, longitude)
+    end
+    groups[:place_group] = group_token("place", place) if place
+    groups
+  end
+
   def rotate_key!
     with_lock { update!(key_nonce: SecureRandom.uuid) unless revoked? }
   end
@@ -57,6 +71,13 @@ class Slideshow < ApplicationRecord
   end
 
   private
+
+  def group_token(kind, value)
+    # The kiosk can compare groups, but only the server knows the nonce needed
+    # to test a guessed time or place. Rotation invalidates the grouping tokens.
+    digest = OpenSSL::HMAC.digest("SHA256", key_nonce, "#{id}:#{kind}:#{value}")
+    Base64.urlsafe_encode64(digest.byteslice(0, 16), padding: false)
+  end
 
   def source_photos
     if photo_album_id

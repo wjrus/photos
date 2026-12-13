@@ -19,10 +19,15 @@ module Api
       photos = @slideshow.photos
       photos = photos.where("photos.id > ?", after.to_i) if after
       rows = photos.left_outer_joins(:metadata).reorder("photos.id ASC").limit(PAGE_SIZE + 1)
-        .pluck("photos.id", "photo_metadata.width", "photo_metadata.height", Arel.sql("photo_metadata.raw ->> 'Orientation'"))
-      slides = rows.take(PAGE_SIZE).map do |id, width, height, orientation|
+        .pluck("photos.id", "photo_metadata.width", "photo_metadata.height", Arel.sql("photo_metadata.raw ->> 'Orientation'"),
+          "photos.captured_at", "photo_metadata.photo_place_id", "photo_metadata.latitude", "photo_metadata.longitude")
+      slides = rows.take(PAGE_SIZE).map do |id, width, height, orientation, captured_at, place_id, latitude, longitude|
         width, height = PhotoMetadata.oriented_dimensions(width, height, orientation)
-        { id: id, width: width, height: height, image_url: slideshow_image_path(@slideshow, id) }
+        slide = { id: id, width: width, height: height, image_url: slideshow_image_path(@slideshow, id) }
+        if @slideshow.shuffle? && (height.to_i <= 0 || width.to_i <= 0 || height > width)
+          slide.merge!(@slideshow.portrait_groups(captured_at: captured_at, place_id: place_id, latitude: latitude, longitude: longitude))
+        end
+        slide
       end
       render json: {
         name: @slideshow.name,

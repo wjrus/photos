@@ -45,9 +45,41 @@ function hasDimensions(photo) {
   return photo.width > 0 && photo.height > 0
 }
 
-function portraitFrames(portraits) {
+function shuffleFrames(frames, start) {
+  for (let i = frames.length - 1; i > start; i--) {
+    const j = start + Math.floor(Math.random() * (i - start + 1))
+    const swap = frames[i]
+    frames[i] = frames[j]
+    frames[j] = swap
+  }
+}
+
+function groupNeighbors(portraits) {
+  // Keep unmatched portraits together in source order so they don't split a match.
+  const matches = new Map()
+  for (const field of ["capture_group", "place_group"]) {
+    const groups = new Map()
+    for (const photo of portraits) {
+      const key = photo[field]
+      if (!key || matches.has(photo)) continue
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(photo)
+    }
+    for (const group of groups.values()) {
+      if (group.length < 2) continue
+      for (const photo of group) matches.set(photo, group[0].order)
+    }
+  }
+  if (!matches.size) return null
+  const groupOrder = photo => matches.get(photo) ?? Number.MAX_SAFE_INTEGER
+  portraits.sort((a, b) => groupOrder(a) - groupOrder(b))
+  return matches
+}
+
+function portraitFrames(portraits, shuffled = false) {
   if (portraits.length < 2) return portraits.map(photo => [photo])
 
+  const matches = shuffled ? groupNeighbors(portraits) : null
   const screenRatio = window.innerWidth > 0 && window.innerHeight > 0 ? window.innerWidth / window.innerHeight : 16 / 9
   const cost = Array(portraits.length + 1).fill(Infinity)
   const groupSizes = []
@@ -58,15 +90,20 @@ function portraitFrames(portraits) {
       const end = start + size
       if (!Number.isFinite(cost[end])) continue
       const tileRatio = screenRatio / size
-      let crop = cost[end]
+      let frameCost = cost[end]
       for (let i = start; i < end; i++) {
+        // A split costs more than all possible cropping combined. Allow it
+        // only when needed to avoid stranding a portrait on its own.
+        if (matches && i > start && matches.get(portraits[i]) !== matches.get(portraits[i - 1])) {
+          frameCost += portraits.length
+        }
         const ratio = portraits[i].width / portraits[i].height
         // With object-fit: cover, this is the fraction of the image cropped out.
-        crop += 1 - Math.min(ratio / tileRatio, tileRatio / ratio)
+        frameCost += 1 - Math.min(ratio / tileRatio, tileRatio / ratio)
       }
       // Prefer a trio first when two arrangements crop the same amount.
-      if (crop < cost[start] - 1e-9) {
-        cost[start] = crop
+      if (frameCost < cost[start] - 1e-9) {
+        cost[start] = frameCost
         groupSizes[start] = size
       }
     }
@@ -80,12 +117,13 @@ function portraitFrames(portraits) {
 }
 
 class FrameSequence {
-  constructor(items) {
+  constructor(items, shuffled) {
     this.items = items
+    this.shuffled = shuffled
     this.frames = []
     this.cursor = 0
     this.portraits = []
-    if (items.every(hasDimensions)) {
+    if (!shuffled && items.every(hasDimensions)) {
       const portraits = portraitFrames(items.filter(isPortrait))
       this.frames = [...portraits, ...items.filter(photo => !isPortrait(photo)).map(photo => [photo])]
       this.frames.sort((a, b) => a[0].order - b[0].order)
@@ -94,11 +132,14 @@ class FrameSequence {
   }
 
   async at(position, images) {
-    // Six decoded portraits let us compare three pairs with two trios
-    // without loading an entire source just to classify its first frame.
-    while (this.frames.length <= position && this.cursor < this.items.length) {
+    if (position < this.frames.length) return this.frames[position]
+    const start = this.frames.length
+    // Use all available dimensions but decode at most six new photos at a time.
+    // That's enough to compare three pairs with two trios before playback.
+    while (this.cursor < this.items.length) {
       const photo = this.items[this.cursor]
       if (!hasDimensions(photo)) {
+        if (images.size >= 6) break
         try {
           await loadPhoto(photo, images)
         } catch (error) {
@@ -109,18 +150,22 @@ class FrameSequence {
       this.cursor++
       if (isPortrait(photo)) {
         this.portraits.push(photo)
-        if (this.portraits.length === 6) {
+        if (!this.shuffled && this.portraits.length === 6) {
           const [first] = portraitFrames(this.portraits)
           this.frames.push(this.portraits.splice(0, first.length))
         }
       } else {
         this.frames.push([photo])
       }
+      if (!this.shuffled && this.frames.length > start) break
     }
-    if (this.cursor === this.items.length && this.portraits.length) {
-      this.frames.push(...portraitFrames(this.portraits))
-      this.portraits = []
+    if (this.shuffled || this.cursor === this.items.length) {
+      const frames = portraitFrames(this.portraits, this.shuffled)
+      // Keep a pair or trio in reserve in case only one more portrait turns up.
+      this.portraits = this.cursor < this.items.length ? frames.pop() || [] : []
+      for (const frame of frames) this.frames.push(frame)
     }
+    if (this.shuffled) shuffleFrames(this.frames, start)
     return this.frames[position]
   }
 }
@@ -139,14 +184,6 @@ async function refreshSlides() {
   } while (!stopped)
   if (stopped) return
 
-  if (settings.shuffle) {
-    for (let i = items.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1))
-      const swap = items[i]
-      items[i] = items[j]
-      items[j] = swap
-    }
-  }
   // Reuse dimensions discovered from the actual rendition on earlier passes.
   const previous = new Map(sequence?.items.map(photo => [photo.id, photo]))
   items.forEach((photo, order) => {
@@ -157,7 +194,7 @@ async function refreshSlides() {
       photo.height = old.height
     }
   })
-  sequence = new FrameSequence(items)
+  sequence = new FrameSequence(items, settings.shuffle)
   index = -1
   interval = settings.interval_seconds * 1000
   player.style.setProperty("--slide-duration", `${interval}ms`)

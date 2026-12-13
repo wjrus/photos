@@ -37,6 +37,7 @@ class Api::SlideshowsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     slide = response.parsed_body.fetch("slides").sole
     assert_equal [ photo.id, 3000, 4000 ], slide.values_at("id", "width", "height")
+    assert slide.key?("place_group")
     get slide.fetch("image_url"), headers: headers
     assert_response :success
     photo.metadata.update!(latitude: 3)
@@ -90,17 +91,66 @@ class Api::SlideshowsControllerTest < ActionDispatch::IntegrationTest
       @album.photos << @owner.photos.create!(original: photo.original.blob)
     end
     ids = @album.photos.order(:id).ids
+    captured_at = Time.utc(2024, 6, 1, 17, 0)
+    ids.last(2).each_with_index do |id, index|
+      portrait = Photo.find(id)
+      portrait.update!(captured_at: captured_at + index * 10.minutes)
+      portrait.create_metadata!(width: 300, height: 480, latitude: 4.01, longitude: 3.01)
+    end
     get slideshow_manifest_path(@slideshow), headers: @headers
     first_page = response.parsed_body
     assert_equal ids[0...-1], first_page.fetch("slides").pluck("id")
     assert_equal ids[-2], first_page.fetch("next_cursor")
     get slideshow_manifest_path(@slideshow), params: { after: first_page.fetch("next_cursor") }, headers: @headers
     assert_equal [ ids.last ], response.parsed_body.fetch("slides").pluck("id")
+    last_on_first = first_page.fetch("slides").last
+    first_on_second = response.parsed_body.fetch("slides").sole
+    %w[capture_group place_group].each do |field|
+      assert_equal last_on_first.fetch(field), first_on_second.fetch(field)
+    end
     assert_nil response.parsed_body.fetch("next_cursor")
 
     [ "invalid", "-2", "99999999999999999999", [ "3" ] ].each do |cursor|
       get slideshow_manifest_path(@slideshow), params: { after: cursor }, headers: @headers
       assert_response :bad_request
+    end
+  end
+
+  test "group hints conceal capture and place data and stay scoped to one slideshow" do
+    first, same_place, nearby, landscape = Array.new(4) { attached_photo }
+    @album.photos << [ first, same_place, nearby, landscape ]
+    first.update!(captured_at: Time.utc(2024, 1, 1, 12, 29, 59))
+    same_place.update!(captured_at: Time.utc(2024, 1, 1, 12, 30))
+    first.create_metadata!(width: 300, height: 480, latitude: 4.01, longitude: 3.01)
+    same_place.create_metadata!(latitude: 4.04, longitude: 3.04)
+    place = assign_photo_place(first, name: "Sample grove")
+    assign_photo_place(same_place, place: place)
+    nearby.create_metadata!(width: 300, height: 480, latitude: 4.01, longitude: 3.01)
+    landscape.update!(captured_at: first.captured_at)
+    landscape.create_metadata!(width: 480, height: 300, latitude: 4.01, longitude: 3.01)
+
+    get slideshow_manifest_path(@slideshow), headers: @headers
+    slides = response.parsed_body.fetch("slides").index_by { |slide| slide.fetch("id") }
+    portrait = slides.fetch(first.id)
+    unresolved_size = slides.fetch(same_place.id)
+    assert_equal %w[capture_group height id image_url place_group width], portrait.keys.sort
+    assert_equal portrait.fetch("place_group"), unresolved_size.fetch("place_group")
+    refute_equal portrait.fetch("capture_group"), unresolved_size.fetch("capture_group")
+    refute_equal portrait.fetch("place_group"), slides.fetch(nearby.id).fetch("place_group")
+    refute slides.fetch(nearby.id).key?("capture_group")
+    assert_equal %w[height id image_url width], slides.fetch(landscape.id).keys.sort
+    %w[capture_group place_group].each { |field| assert_match(/\A[A-Za-z0-9_-]{22}\z/, portrait.fetch(field)) }
+    refute_includes response.body, place.name
+
+    other = @owner.slideshows.create!(photo_album: @album, name: "Second screen")
+    get slideshow_manifest_path(other), headers: { "Authorization" => "Bearer #{other.key}" }
+    other_portrait = response.parsed_body.fetch("slides").find { |slide| slide.fetch("id") == first.id }
+    %w[capture_group place_group].each { |field| refute_equal portrait.fetch(field), other_portrait.fetch(field) }
+
+    @slideshow.update!(shuffle: false)
+    get slideshow_manifest_path(@slideshow), headers: @headers
+    response.parsed_body.fetch("slides").each do |slide|
+      assert_equal %w[height id image_url width], slide.keys.sort
     end
   end
 

@@ -85,6 +85,62 @@ class KioskSlideshowTest < ApplicationSystemTestCase
     assert_frame 1, 2
   end
 
+  test "shuffle moves intact portrait pairs with stored or missing dimensions" do
+    @slideshow.update!(shuffle: true)
+    # The widths identify the actual decoded photos independently of their alt text.
+    photos = (301..304).map do |width|
+      photo = book_photo(width: width, height: 480)
+      @album.photos << photo
+      photo
+    end
+    with_fixed_shuffle do
+      visit kiosk_slideshow_path(@slideshow, anchor: @slideshow.key)
+      assert_shuffled_portrait_pairs
+
+      photos.each { |photo| photo.metadata.destroy! }
+      page.refresh
+      assert_shuffled_portrait_pairs
+    end
+  end
+
+  test "shuffled portraits pair by capture time and then place across manifest pages" do
+    @slideshow.update!(shuffle: true)
+    east = PhotoPlace.create!(name: "East gallery", identity_key: "test:east-gallery")
+    west = PhotoPlace.create!(name: "West gallery", identity_key: "test:west-gallery")
+    # The first four have competing time and place matches. The last four each
+    # occupy a different half hour, leaving their places to determine the pairs.
+    captures = [ [ 1, east ], [ 31, east ], [ 28, west ], [ 58, west ],
+      [ 61, east ], [ 91, west ], [ 121, east ], [ 151, west ] ]
+    captures.each_with_index do |(minute, place), i|
+      photo = book_photo(width: 381 + i, height: 480)
+      photo.update!(captured_at: Time.utc(2026, 1, 1, 12) + minute.minutes)
+      photo.metadata.update!(photo_place: place)
+      @album.photos << photo
+    end
+    # Photo 9 shares photo 5's time bin, but decoding reveals it is a landscape.
+    landscape = book_photo(width: 389, height: 240)
+    landscape.update!(captured_at: Time.utc(2026, 1, 1, 13, 6))
+    landscape.metadata.destroy!
+    @album.photos << landscape
+
+    with_fixed_shuffle do
+      stub_const(Api::SlideshowsController, :PAGE_SIZE, 2) do
+        visit kiosk_slideshow_path(@slideshow, anchor: @slideshow.key)
+        frames = 5.times.map do |i|
+          assert_selector ".kiosk-current img"
+          numbers = page.evaluate_script("Array.from(document.querySelectorAll('.kiosk-current img'), img => img.naturalWidth - 380)")
+          if i < 4
+            previous_alt = first(".kiosk-current img")[:alt]
+            click_button "Next"
+            assert_no_selector ".kiosk-current img[alt='#{previous_alt}']"
+          end
+          numbers.sort
+        end
+        assert_equal [ [ 1, 3 ], [ 2, 4 ], [ 5, 7 ], [ 6, 8 ], [ 9 ] ], frames.sort
+      end
+    end
+  end
+
   test "tiles can pan in opposite directions and zoom both in and out" do
     add_photo(:landscape)
     2.times { add_photo(:portrait) }
@@ -180,6 +236,25 @@ class KioskSlideshowTest < ApplicationSystemTestCase
   def assert_frame(*numbers)
     assert_selector ".kiosk-current img", count: numbers.length, wait: 8
     numbers.each { |number| assert_selector ".kiosk-current img[alt^='Photo #{number} of ']", wait: 8 }
+  end
+
+  def assert_shuffled_portrait_pairs
+    assert_selector ".kiosk-current img", count: 2
+    widths = "Array.from(document.querySelectorAll('.kiosk-current img'), img => img.naturalWidth)"
+    assert_equal [ 303, 304 ], page.evaluate_script(widths)
+    assert_frame 3, 4
+    click_button "Next"
+    assert_frame 1, 2
+    assert_equal [ 301, 302 ], page.evaluate_script(widths)
+  end
+
+  def with_fixed_shuffle
+    browser = page.driver.browser
+    # A zero draw swaps a two-frame playlist, making the first frame predictable.
+    script = browser.execute_cdp("Page.addScriptToEvaluateOnNewDocument", source: "Math.random = () => 0")
+    yield
+  ensure
+    browser.execute_cdp("Page.removeScriptToEvaluateOnNewDocument", identifier: script.fetch("identifier")) if script
   end
 
   def assert_photo_coverage(columns)
