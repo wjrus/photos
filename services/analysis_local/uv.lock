@@ -454,7 +454,7 @@ wheels = [
 
 [[package]]
 name = "open-clip-torch"
-version = "4.2.2"
+version = "4.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ftfy" },
@@ -469,9 +469,9 @@ dependencies = [
     { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/dc/77/6820ffce4f28c6be7241be1b880d80adc3cecd5f86b9de94e890f567bdbe/open_clip_torch-4.2.2.tar.gz", hash = "sha256:d30675277a727cab0b2faae27b66e0a88afbb020586ece94417a270157f988d4", size = 1832848, upload-time = "2026-11-10T18:05:52.823Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/26/49/47a20ef2dfdc84e7ff448345217f1bae56a3f0fa87694a447272c0691cdc/open_clip_torch-4.3.0.tar.gz", hash = "sha256:bc2c6db761e3cbdf351f7276965e51ee5eebb606b15bd953c97ce8ffbea560c0", size = 1863682, upload-time = "2026-12-09T15:32:38.928Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d7/9a/0cad8373c8a7ed5ac58b47f67c3674763f05d2a26e23c054b1087730a01f/open_clip_torch-4.2.2-py3-none-any.whl", hash = "sha256:307fb2db201cdd62fd5acacf56f11985a1c8241649c97937236c378ac92b4e36", size = 1797317, upload-time = "2026-11-10T18:05:50.762Z" },
+    { url = "https://files.pythonhosted.org/packages/52/ae/eb907c4d4a18f1392197a2a8172e8a39ede20c91341158c9631d0b09824b/open_clip_torch-4.3.0-py3-none-any.whl", hash = "sha256:dc8c943ba92a99e90c98ee386626d3dcc09d3fa0fc60866b53619881aa375a63", size = 1808257, upload-time = "2026-12-09T15:32:37.367Z" },
 ]
 
 [[package]]
@@ -533,7 +533,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = "==0.165.0" },
     { name = "numpy", specifier = ">=2.5.3,<3.0" },
-    { name = "open-clip-torch", specifier = ">=4.2.2,<5.0" },
+    { name = "open-clip-torch", specifier = ">=4.3.0,<5.0" },
     { name = "pillow", specifier = ">=13.0.0,<14.0" },
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "torch", marker = "sys_platform != 'linux'", specifier = ">=2.15.0,<3.0" },
