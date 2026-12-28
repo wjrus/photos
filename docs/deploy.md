@@ -224,8 +224,8 @@ video-preview, and default jobs retain their faster polling interval. See the
 ### November 2026 Dependency Update
 
 Ruby 3.4.13 is pinned in `.ruby-version`, `Gemfile.lock`, and the production
-Dockerfile. GitHub Actions reads the same local version pin. Install the pinned
-Bundler 4.1.0 and run `bundle install` when switching local Ruby versions.
+Dockerfile. GitHub Actions reads the same local version pin. When switching
+Ruby versions, install the Bundler version in `Gemfile.lock` and run `bundle install`.
 Normal `./scripts/deploy` rebuilds both the app and worker with the new Ruby.
 
 The analysis dependency lock includes Pillow 13 and refreshed FastAPI, Pydantic,

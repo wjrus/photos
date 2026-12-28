@@ -43,7 +43,7 @@ jobs:
           python-version: "3.13"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: services/analysis_local/uv.lock
@@ -57,10 +57,17 @@ jobs:
       - name: Scan for known security vulnerabilities in Python packages
         run: |
           uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file /tmp/analysis-requirements.txt
-          uv run --locked --only-dev pip-audit --disable-pip --require-hashes -r /tmp/analysis-requirements.txt
+          audit_args=(--disable-pip --require-hashes -r /tmp/analysis-requirements.txt)
+          # The Docker build removes and verifies the absence of the affected
+          # ImageMath extension. Retire this exception with Pillow 13.1.0.
+          if grep -q '^pillow==13\.0\.0 ' /tmp/analysis-requirements.txt; then
+            echo "::warning::Pillow 13.0.0 ships without ImageMath in this image (CVE-2026-137940)"
+            audit_args+=(--ignore-vuln CVE-2026-137940)
+          fi
+          uv run --locked --only-dev pip-audit "${audit_args[@]}"
           # Vendor +cpu releases are not published on PyPI. Audit them through
           # OSV as well; uv verifies the locked wheel hashes during installation.
-          uv run --locked --only-dev pip-audit --vulnerability-service osv --disable-pip --require-hashes -r /tmp/analysis-requirements.txt
+          uv run --locked --only-dev pip-audit --vulnerability-service osv "${audit_args[@]}"
           uv run --locked --only-dev pip-audit
 
   check_containers:

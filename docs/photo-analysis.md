@@ -58,18 +58,14 @@ the OpenCLIP model or existing embedding index. CI checks CPU image/text
 inference and TorchVision operations without downloading pretrained weights,
 and audits vendor CPU package versions through OSV in addition to PyPI checks.
 
-The runtime uses OpenCLIP 4.2.2 or a compatible 4.x release. The
-[3.x-to-4.x migration guide](https://github.com/mlfoundations/open_clip/blob/v4.2.2/docs/MIGRATING_3_TO_4.md)
-preserves pretrained image/text inference; Photos does not use the removed
-training or legacy OpenAI-loading APIs. This update retains the default
-`ViT-B-32` model, `laion2b_s34b_b79k` pretrained tag, 512-dimensional vectors,
-and the existing index namespace. It schedules no re-embedding or data migration.
+The lock pairs OpenCLIP 4.3.0 with PyTorch 2.16.0. Photos keeps the default
+`ViT-B-32` model, `laion2b_s34b_b79k` pretrained tag, 512-dimensional vectors
+and existing index namespace. No re-embedding or data migration is needed.
 
-A local comparison loaded the same synthetic checkpoint under 3.3.0 and 4.2.2.
-Preprocessing bytes, tokenizer output, and pretrained preprocessing settings
-matched. Normalized text features matched exactly, and image features differed
-by at most `1.12e-7`. This checks the default model's inference contract without
-downloading pretrained weights; it does not validate every optional model family.
+A local macOS CPU comparison loaded the same synthetic checkpoint under the
+old and new locks (OpenCLIP 4.2.2 and 4.3.0). Image preprocessing and tokens
+matched exactly. Normalized image and text features differed by less than
+`3e-7`. The comparison used the default architecture without downloading weights.
 
 CI runs `tests/check_runtime.py` inside the built CPU image. In addition to
 TorchVision and image/text inference, it checks Photos' model-factory call,
@@ -342,12 +338,9 @@ docker compose --profile analysis up -d analysis-local
 ./scripts/logs analysis
 ```
 
-The image retains GPU-capable dependencies but runs on CPU when no compatible
-GPU runtime is available.
-
-The sidecar uses Python 3.13 and uv. `pyproject.toml` declares direct dependencies;
-`uv.lock` fixes the complete dependency graph for macOS and Linux, including
-platform-specific CUDA packages. Docker and CI require the lock to be current.
+The sidecar uses Python 3.13 and uv. `pyproject.toml` declares direct dependencies.
+`uv.lock` fixes the dependency graph for macOS and Linux, including the Linux
+CPU wheels. Docker and CI require the lock to be current.
 Dependabot updates this lock and also monitors Dockerfiles and Compose images.
 Python image updates stay within 3.13. Moving to another interpreter series
 requires updating `requires-python`, regenerating `uv.lock`, and changing the
@@ -361,6 +354,14 @@ uv run --locked --only-dev python -m unittest discover -s tests -v
 uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file /tmp/photos-analysis-requirements.txt
 uv run --locked --only-dev pip-audit --disable-pip --require-hashes -r /tmp/photos-analysis-requirements.txt
 ```
+
+The unfiltered audit currently reports
+[CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+for Pillow 13.0.0. Photos converts images to RGB and never calls ImageMath.
+The production build removes the affected native extension and verifies its
+absence before running inference checks in CI. Only the locked 13.0.0 runtime
+audit exempts this advisory. Local wheels still include the extension. Remove
+the Dockerfile workaround and CI exception when updating to Pillow 13.1.0 or later.
 
 These tests use synthetic vectors and do not download model weights. For a full
 local runtime, use `uv sync --locked`. To refresh dependencies, run
